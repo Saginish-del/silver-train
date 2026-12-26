@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -186,7 +187,10 @@ fun ChatsScreen(
             searchQuery = uiState.searchQuery,
             currentUser = uiState.currentUser,
             currentUserAvatarPath = uiState.currentUserAvatarPath,
+            showGhostButton = uiState.ghostModeFeatures.isNotEmpty(),
+            activeGhostShieldsCount = uiState.activeGhostShieldsCount,
             onExitArchive = { viewModel.setArchiveView(false) },
+            onGhostClick = viewModel::openGhostModeSheet,
             onSearchClick = { viewModel.onSearchActiveChange(true) },
             onSearchCancel = { viewModel.onSearchActiveChange(false) },
             onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -341,6 +345,14 @@ fun ChatsScreen(
             },
         )
     }
+
+    if (uiState.isGhostModeSheetVisible && uiState.ghostModeFeatures.isNotEmpty()) {
+        GhostModeBottomSheet(
+            features = uiState.ghostModeFeatures,
+            onToggleFeature = viewModel::toggleGhostFeature,
+            onDismiss = viewModel::dismissGhostModeSheet,
+        )
+    }
 }
 
 private data class EmptyStateSpec(
@@ -409,7 +421,10 @@ private fun ChatsTopBar(
     searchQuery: String,
     currentUser: UserProfile?,
     currentUserAvatarPath: String?,
+    showGhostButton: Boolean,
+    activeGhostShieldsCount: Int,
     onExitArchive: () -> Unit,
+    onGhostClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSearchCancel: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -607,6 +622,54 @@ private fun ChatsTopBar(
                             ),
                             modifier = Modifier.weight(1f),
                         )
+                        if (showGhostButton) {
+                            val isGhostActive = activeGhostShieldsCount > 0
+                            Box {
+                                IconButton(
+                                    onClick = onGhostClick,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isGhostActive) colors.emeraldSubtle else colors.surfaceElevated,
+                                        )
+                                        .then(
+                                            if (isGhostActive) {
+                                                Modifier.border(
+                                                    width = 1.dp,
+                                                    color = colors.emerald.copy(alpha = 0.55f),
+                                                    shape = CircleShape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = if (isGhostActive) {
+                                            "Ghost Mode ($activeGhostShieldsCount active)"
+                                        } else {
+                                            "Ghost Mode"
+                                        },
+                                        tint = if (isGhostActive) colors.neonMint else colors.textSecondary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (isGhostActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.neonMint)
+                                            .border(1.dp, colors.obsidianBg, CircleShape),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier

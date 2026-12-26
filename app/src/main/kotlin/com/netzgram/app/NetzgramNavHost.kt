@@ -196,6 +196,7 @@ fun NetzgramNavHost(
                         userRepository = container.userRepository,
                         mediaRepository = container.mediaRepository,
                         settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
                     ),
                 )
                 ChatsScreen(

@@ -15,6 +15,8 @@ import com.netzgram.core.model.ConnectionStatus
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageRepository
+import com.netzgram.core.model.NetzCoreFeatureState
+import com.netzgram.core.model.NetzCoreRegistry
 import com.netzgram.core.model.NetzSettingsRepository
 import com.netzgram.core.model.TelegramChatFolder
 import com.netzgram.core.model.UserProfile
@@ -143,7 +145,12 @@ data class ChatsUiState(
     val chatPreview: ChatPreviewState? = null,
     val pendingPinAction: PinGateAction? = null,
     val pinErrorMessage: String? = null,
-)
+    val ghostModeFeatures: List<NetzCoreFeatureState> = emptyList(),
+    val isGhostModeSheetVisible: Boolean = false,
+) {
+    val activeGhostShieldsCount: Int
+        get() = ghostModeFeatures.count { it.enabled && it.descriptor.isAvailable }
+}
 
 private data class ChatSourcesSlice(
     val chats: List<ChatSummary>,
@@ -195,6 +202,7 @@ class ChatsViewModel(
     private val userRepository: UserRepository,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: NetzSettingsRepository,
+    private val netzCoreRegistry: NetzCoreRegistry? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatsUiState())
@@ -224,6 +232,7 @@ class ChatsViewModel(
         observeConnectionStatus()
         observeCurrentUser()
         observeSearchDebounce()
+        observeGhostModeFeatures()
         bootstrapInitialChats()
     }
 
@@ -553,6 +562,32 @@ class ChatsViewModel(
                     }
                     performRemoteSearch(query)
                 }
+        }
+    }
+
+    private fun observeGhostModeFeatures() {
+        val registry = netzCoreRegistry ?: return
+        _uiState.update { it.copy(ghostModeFeatures = registry.features.value) }
+        viewModelScope.launch {
+            registry.features.collect { features ->
+                _uiState.update { it.copy(ghostModeFeatures = features) }
+            }
+        }
+    }
+
+    fun openGhostModeSheet() {
+        if (netzCoreRegistry == null) return
+        _uiState.update { it.copy(isGhostModeSheetVisible = true) }
+    }
+
+    fun dismissGhostModeSheet() {
+        _uiState.update { it.copy(isGhostModeSheetVisible = false) }
+    }
+
+    fun toggleGhostFeature(featureId: String, enabled: Boolean) {
+        val registry = netzCoreRegistry ?: return
+        viewModelScope.launch {
+            registry.setFeatureEnabled(featureId, enabled)
         }
     }
 
@@ -1210,6 +1245,7 @@ class ChatsViewModel(
             userRepository: UserRepository,
             mediaRepository: MediaRepository,
             settingsRepository: NetzSettingsRepository,
+            netzCoreRegistry: NetzCoreRegistry? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1223,6 +1259,7 @@ class ChatsViewModel(
                     userRepository = userRepository,
                     mediaRepository = mediaRepository,
                     settingsRepository = settingsRepository,
+                    netzCoreRegistry = netzCoreRegistry,
                 ) as T
             }
         }
