@@ -10,7 +10,7 @@ permissions:
 jobs:
   run-wave:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +33,7 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
+          printf "tools/router/keys.txt\ntools/router/proxies.txt\ntools/router/gemini-router\ntools/router/router.log\nlocal.properties\n" >> .git/info/exclude
           printf "%s\n" "$ROUTER_KEYS" > tools/router/keys.txt
           touch tools/router/proxies.txt
           printf "TG_API_ID=%s\nTG_API_HASH=%s\n" "$TG_API_ID" "$TG_API_HASH" > local.properties
@@ -45,21 +46,32 @@ jobs:
           sleep 3
           curl -sf http://127.0.0.1:4000/api/routing
 
-      - name: Run OpenCode agent
+      - name: Grind optimization rounds
         run: |
-          [ -f NIGHTLY_TASK.md ] || exit 0
           npm install -g opencode-ai
-          timeout 60m opencode run "Прочитай tools/swarm/ORCHESTRATOR_RULES.md и NIGHTLY_TASK.md. Выполни все пункты из NIGHTLY_TASK.md. Для тяжёлых правок используй python3 tools/swarm/swarm.py. В конце прогони ./gradlew :app:assembleDebug testDebugUnitTest --console=plain и почини все ошибки компиляции и тестов." || true
-
-      - name: Verify build and push
-        run: |
-          ./gradlew :app:assembleDebug testDebugUnitTest --console=plain
-          rm -f tools/router/keys.txt tools/router/proxies.txt tools/router/gemini-router tools/router/router.log local.properties
           git config user.name "nightly-bot"
           git config user.email "bot@users.noreply.github.com"
-          if [ -n "$(git status --porcelain)" ]; then
-            git checkout -b "nightly/$(date +%Y-%m-%d-%H%M)"
-            git add -A
-            git commit -m "chore: nightly wave $(date +%Y-%m-%d)"
-            git push -u origin HEAD
-          fi
+          BRANCH="nightly/$(date +%Y-%m-%d-%H%M)"
+          git checkout -b "$BRANCH"
+
+          for round in $(seq 1 10); do
+            echo "=== ROUND $round ==="
+            curl -sf http://127.0.0.1:4000/api/routing >/dev/null || break
+
+            timeout 15m opencode run "Раунд $round. Прочитай NIGHTLY_TASK.md и выполни одно конкретное улучшение/оптимизацию. Доведи ./gradlew :app:assembleDebug testDebugUnitTest --console=plain до зелёного." || true
+
+            if [ -z "$(git status --porcelain)" ]; then
+              echo "Раунд $round: изменений нет, стоп."
+              break
+            fi
+
+            if ./gradlew :app:assembleDebug testDebugUnitTest --console=plain; then
+              git add -A
+              git commit -m "chore: nightly optimization round $round"
+              git push -u origin "$BRANCH"
+            else
+              echo "Раунд $round сломал сборку — откат."
+              git reset --hard
+              git clean -fd
+            fi
+          done

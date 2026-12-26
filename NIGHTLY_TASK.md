@@ -1,5 +1,11 @@
-Wave 8 (UI Wiring):
-1. Вмонтировать GlobalMiniPlayerBar в NetzgramNavHost / ChatScreen, StickerPackBottomSheet по тапу на стикер, AudioMessageContent для MessageBody.Audio.
-2. Подключить ChatProfileSharedMediaSection в ChatProfileScreen, ComposerAssistPanels в композер ChatScreen и реальные onVote/onRetractVote для NetzPollCard.
-3. Подключить GhostModeBottomSheet и GlobalSearchResultsSection в ChatsScreen, AppearanceScreen и StorageScreen в SettingsScreen / NetzgramNavHost, VaultEditDiffView в VaultScreen.
-4. Довести `./gradlew :app:assembleDebug testDebugUnitTest --console=plain` до 100% зелёной сборки и тестов.
+Выбери ОДНО самое важное улучшение или оптимизацию в проекте за этот раунд (не трогай то, что уже сделано в последних коммитах git log):
+- подключение недоподключённых UI-компонентов (Wave 8),
+- оптимизация производительности Compose (лишние рекомпозиции, тяжёлые операции в UI-потоке, утечки корутин),
+- исправление багов, гонок, утечек памяти и дыр в обработке ошибок,
+- чистый рефакторинг и добавление юнит-тестов.
+
+Правила:
+1. Сначала прочти tools/swarm/ORCHESTRATOR_RULES.md и `git log -n 5 --oneline`.
+2. Для массовых правок используй python3 tools/swarm/swarm.py.
+3. Не удаляй рабочие фичи и не меняй публичные контракты без причины.
+4. В конце обязательно прогони `./gradlew :app:assembleDebug testDebugUnitTest --console=plain` и добейся 100% зелёной сборки и тестов.
