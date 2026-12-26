@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.netzgram.core.model.AnimationItem
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AppearanceSettings
+import com.netzgram.core.model.BotCommandInfo
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMediaItem
 import com.netzgram.core.model.ChatMemberInfo
@@ -159,6 +160,10 @@ data class ChatUiState(
     val searchState: ChatSearchState = ChatSearchState(),
     val translations: Map<Long, String> = emptyMap(),
     val translatingMessageIds: Set<Long> = emptySet(),
+    val mentionMembers: List<ChatMemberInfo> = emptyList(),
+    val botCommands: List<BotCommandInfo> = emptyList(),
+    val activeMentionQuery: String? = null,
+    val activeBotCommandQuery: String? = null,
     val pendingScrollRequest: ScrollRequest? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
@@ -202,6 +207,10 @@ class ChatViewModel(
     private var memberSearchJob: Job? = null
     private var commentsJob: Job? = null
     private var detailsLinkJob: Job? = null
+    private var mentionMembersLoadJob: Job? = null
+    private var botCommandsLoadJob: Job? = null
+    private var hasLoadedMentionMembers = false
+    private var hasLoadedBotCommands = false
     private var isTypingActive = false
     private var draftInitialized = false
     private var lastSavedDraftText: String? = null
@@ -555,8 +564,26 @@ class ChatViewModel(
     }
 
     fun onComposerTextChanged(text: String) {
-        _uiState.update { it.copy(composerText = text) }
-        if (_uiState.value.editingMessage != null) {
+        val isEditing = _uiState.value.editingMessage != null
+        val chat = _uiState.value.chat
+        val isGroup = isGroupChatKind(chat?.kind)
+        val mentionQuery = if (!isEditing && isGroup) extractActiveMentionQuery(text) else null
+        val botCommandQuery = if (!isEditing) extractActiveBotCommandQuery(text) else null
+
+        _uiState.update {
+            it.copy(
+                composerText = text,
+                activeMentionQuery = mentionQuery,
+                activeBotCommandQuery = botCommandQuery,
+            )
+        }
+        if (mentionQuery != null) {
+            ensureMentionMembersLoaded()
+        }
+        if (botCommandQuery != null) {
+            ensureBotCommandsLoaded()
+        }
+        if (isEditing) {
             stopTypingIfNeeded()
             return
         }
@@ -595,6 +622,69 @@ class ChatViewModel(
         val current = _uiState.value.composerText
         val separator = if (current.isNotEmpty() && !current.endsWith(" ") && !current.endsWith("\n")) " " else ""
         onComposerTextChanged(current + separator + addition)
+    }
+
+    fun selectMentionSuggestion(mentionToken: String) {
+        val updated = replaceTrailingToken(
+            text = _uiState.value.composerText,
+            trigger = '@',
+            replacement = "$mentionToken ",
+        )
+        _uiState.update { it.copy(activeMentionQuery = null) }
+        onComposerTextChanged(updated)
+    }
+
+    fun selectMentionAll() {
+        val current = _uiState.value.composerText
+        val withoutTrigger = replaceTrailingToken(
+            text = current,
+            trigger = '@',
+            replacement = "",
+        ).trimEnd()
+        _uiState.update {
+            it.copy(
+                composerText = withoutTrigger,
+                activeMentionQuery = null,
+            )
+        }
+        mentionAllGroupMembers()
+    }
+
+    fun selectBotCommandSuggestion(command: String) {
+        val normalized = if (command.startsWith("/")) command else "/$command"
+        val updated = replaceTrailingToken(
+            text = _uiState.value.composerText,
+            trigger = '/',
+            replacement = "$normalized ",
+        )
+        _uiState.update { it.copy(activeBotCommandQuery = null) }
+        onComposerTextChanged(updated)
+    }
+
+    private fun ensureMentionMembersLoaded() {
+        if (hasLoadedMentionMembers || mentionMembersLoadJob?.isActive == true) return
+        mentionMembersLoadJob = viewModelScope.launch {
+            when (val result = chatRepository.getChatMembers(chatId, query = "", limit = 50)) {
+                is AppResult.Success -> {
+                    hasLoadedMentionMembers = true
+                    _uiState.update { it.copy(mentionMembers = result.data) }
+                }
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    private fun ensureBotCommandsLoaded() {
+        if (hasLoadedBotCommands || botCommandsLoadJob?.isActive == true) return
+        botCommandsLoadJob = viewModelScope.launch {
+            when (val result = chatRepository.getBotCommands(chatId)) {
+                is AppResult.Success -> {
+                    hasLoadedBotCommands = true
+                    _uiState.update { it.copy(botCommands = result.data) }
+                }
+                is AppResult.Error -> Unit
+            }
+        }
     }
 
     private fun scheduleDraftSave() {
@@ -680,6 +770,8 @@ class ChatViewModel(
             it.copy(
                 isSending = true,
                 composerText = "",
+                activeMentionQuery = null,
+                activeBotCommandQuery = null,
                 replyTarget = null,
                 errorMessage = null,
             )
@@ -989,15 +1081,20 @@ class ChatViewModel(
                 editingMessage = message,
                 replyTarget = null,
                 composerText = currentText,
+                activeMentionQuery = null,
+                activeBotCommandQuery = null,
             )
         }
     }
 
     fun clearEdit() {
+        val restoredDraft = lastSavedDraftText.orEmpty()
         _uiState.update {
             it.copy(
                 editingMessage = null,
-                composerText = lastSavedDraftText.orEmpty(),
+                composerText = restoredDraft,
+                activeMentionQuery = if (isGroupChatKind(it.chat?.kind)) extractActiveMentionQuery(restoredDraft) else null,
+                activeBotCommandQuery = extractActiveBotCommandQuery(restoredDraft),
             )
         }
     }
@@ -1707,6 +1804,8 @@ class ChatViewModel(
         detailsLinkJob?.cancel()
         editHistoryJob?.cancel()
         timelineJob?.cancel()
+        mentionMembersLoadJob?.cancel()
+        botCommandsLoadJob?.cancel()
         senderAvatarJobs.values.forEach { it.cancel() }
         senderAvatarJobs.clear()
 
@@ -1748,6 +1847,34 @@ class ChatViewModel(
 
         private fun isAlbumEligible(body: MessageBody): Boolean =
             body is MessageBody.Photo || body is MessageBody.Video
+
+        internal fun extractActiveMentionQuery(text: String): String? {
+            if (text.isEmpty() || text.last().isWhitespace()) return null
+            val tokenStart = text.indexOfLast { it.isWhitespace() } + 1
+            val token = text.substring(tokenStart)
+            if (!token.startsWith('@')) return null
+            val query = token.substring(1)
+            return if (query.contains('@')) null else query
+        }
+
+        internal fun extractActiveBotCommandQuery(text: String): String? {
+            if (text.isEmpty() || !text.startsWith('/')) return null
+            if (text.any { it.isWhitespace() }) return null
+            val query = text.substring(1)
+            return if (query.contains('/')) null else query
+        }
+
+        internal fun replaceTrailingToken(
+            text: String,
+            trigger: Char,
+            replacement: String,
+        ): String {
+            if (text.isEmpty()) return replacement
+            val tokenStart = text.indexOfLast { it.isWhitespace() } + 1
+            val token = text.substring(tokenStart)
+            if (!token.startsWith(trigger)) return text
+            return text.substring(0, tokenStart) + replacement
+        }
 
         internal fun buildGalleryMediaItems(messagesAscending: List<ChatMessage>): List<ChatMediaItem> {
             return messagesAscending.mapNotNull { msg ->

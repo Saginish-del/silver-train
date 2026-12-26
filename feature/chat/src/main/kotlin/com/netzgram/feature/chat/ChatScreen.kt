@@ -1191,6 +1191,45 @@ fun ChatScreen(
         }
 
         if (canSend) {
+            val mentionQuery = uiState.activeMentionQuery
+            AnimatedVisibility(
+                visible = !recordingState.isRecording &&
+                    uiState.editingMessage == null &&
+                    isGroupChat &&
+                    mentionQuery != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                if (mentionQuery != null) {
+                    MentionAutocompletePanel(
+                        members = uiState.mentionMembers,
+                        query = mentionQuery,
+                        onSelectMention = viewModel::selectMentionSuggestion,
+                        onSelectAll = viewModel::selectMentionAll,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            val botCommandQuery = uiState.activeBotCommandQuery
+            AnimatedVisibility(
+                visible = !recordingState.isRecording &&
+                    uiState.editingMessage == null &&
+                    botCommandQuery != null &&
+                    uiState.botCommands.isNotEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                if (botCommandQuery != null && uiState.botCommands.isNotEmpty()) {
+                    BotCommandsPanel(
+                        commands = uiState.botCommands,
+                        query = botCommandQuery,
+                        onSelectCommand = viewModel::selectBotCommandSuggestion,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
             ChatComposer(
                 text = uiState.composerText,
                 onTextChanged = viewModel::onComposerTextChanged,
