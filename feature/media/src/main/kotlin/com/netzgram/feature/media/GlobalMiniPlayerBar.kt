@@ -60,6 +60,7 @@ data class AudioTrackMeta(
     val title: String,
     val subtitle: String,
     val isMusic: Boolean = false,
+    val chatId: Long? = null,
 )
 
 internal data class AudioPlaybackSource(
@@ -78,7 +79,7 @@ object AudioPlaybackMetadataStore {
         metadata.value = meta
     }
 
-    internal fun updateWithSource(
+    fun updateWithSource(
         meta: AudioTrackMeta,
         fileId: Int,
         localPath: String,
@@ -96,6 +97,13 @@ object AudioPlaybackMetadataStore {
     fun clear() {
         metadata.value = null
         activeSource.value = null
+    }
+
+    fun updateChatId(messageId: Long, chatId: Long) {
+        val current = metadata.value
+        if (current != null && current.messageId == messageId && current.chatId != chatId) {
+            metadata.value = current.copy(chatId = chatId)
+        }
     }
 }
 

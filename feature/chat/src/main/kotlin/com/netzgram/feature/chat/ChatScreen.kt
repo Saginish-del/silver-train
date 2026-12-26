@@ -178,6 +178,9 @@ import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.toPlainText
 import com.netzgram.core.model.toPreviewText
 import com.netzgram.feature.media.AnimationMessageContent
+import com.netzgram.feature.media.AudioMessageContent
+import com.netzgram.feature.media.AudioPlaybackMetadataStore
+import com.netzgram.feature.media.AudioTrackMeta
 import com.netzgram.feature.media.DocumentMessageContent
 import com.netzgram.feature.media.MediaFileHelper
 import com.netzgram.feature.media.MediaGalleryViewer
@@ -300,6 +303,18 @@ fun ChatScreen(
                                     is AppResult.Error -> null
                                 }
                             if (!localPath.isNullOrBlank()) {
+                                AudioPlaybackMetadataStore.updateWithSource(
+                                    meta = AudioTrackMeta(
+                                        messageId = nextVoiceMsg.id,
+                                        title = "Voice message",
+                                        subtitle = "",
+                                        isMusic = false,
+                                        chatId = nextVoiceMsg.chatId,
+                                    ),
+                                    fileId = nextVoiceBody.file.fileId,
+                                    localPath = localPath,
+                                    fallbackDurationSec = nextVoiceBody.durationSec,
+                                )
                                 VoicePlayerManager.togglePlayPause(
                                     messageId = nextVoiceMsg.id,
                                     fileId = nextVoiceBody.file.fileId,
@@ -791,6 +806,7 @@ fun ChatScreen(
                                             ) {
                                                 MessageBodyContent(
                                                     messageId = message.id,
+                                                    chatId = message.chatId,
                                                     isOutgoing = message.isOutgoing,
                                                     body = message.body,
                                                     captionEntities = message.captionEntities,
@@ -3730,6 +3746,7 @@ private fun DateHeaderPill(label: String) {
 @Composable
 private fun MessageBodyContent(
     messageId: Long,
+    chatId: Long,
     isOutgoing: Boolean,
     body: MessageBody,
     captionEntities: List<TextSpan>,
@@ -3841,6 +3858,7 @@ private fun MessageBodyContent(
                     voice = if (useRichCaption) body.copy(caption = "") else body,
                     isOutgoing = isOutgoing,
                     mediaRepository = mediaRepository,
+                    chatId = chatId,
                 )
                 if (useRichCaption) {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -3856,18 +3874,11 @@ private fun MessageBodyContent(
             }
         }
         is MessageBody.Audio -> {
-            val title = body.title.ifBlank { "Audio track" }
-            val detail = listOfNotNull(
-                body.performer.takeIf { it.isNotBlank() },
-                formatDuration(body.durationSec).takeIf { it.isNotBlank() },
-            ).joinToString(" • ")
-            CompactMediaCard(
-                file = body.file,
+            AudioMessageContent(
+                audio = body,
+                messageId = messageId,
                 mediaRepository = mediaRepository,
-                icon = Icons.Rounded.MusicNote,
-                title = title,
-                detail = detail,
-                caption = "",
+                chatId = chatId,
             )
         }
         is MessageBody.Sticker -> {

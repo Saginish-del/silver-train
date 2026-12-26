@@ -5,7 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +35,9 @@ import com.netzgram.feature.chat.ChatScreen
 import com.netzgram.feature.chat.ChatViewModel
 import com.netzgram.feature.chats.ChatsScreen
 import com.netzgram.feature.chats.ChatsViewModel
+import com.netzgram.feature.media.AudioPlaybackMetadataStore
+import com.netzgram.feature.media.GlobalMiniPlayerBar
+import com.netzgram.feature.media.VoicePlayerManager
 import com.netzgram.feature.settings.SettingsScreen
 import com.netzgram.feature.settings.SettingsViewModel
 import com.netzgram.feature.settings.VaultScreen
@@ -57,6 +66,13 @@ fun NetzgramNavHost(
     val connectionStatus by container.authRepository.connectionStatus.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val playbackState by VoicePlayerManager.state.collectAsStateWithLifecycle()
+    val audioMeta by AudioPlaybackMetadataStore.metadata.collectAsStateWithLifecycle()
+    val activeAudioChatId = audioMeta
+        ?.takeIf { it.messageId == playbackState.activeMessageId }
+        ?.chatId
+    val showMiniPlayer = authState is AuthState.Ready && currentRoute != NetzRoutes.AUTH
+    val isMiniPlayerVisible = showMiniPlayer && playbackState.activeMessageId != null
 
     LaunchedEffect(authState, currentRoute) {
         when (authState) {
@@ -98,10 +114,38 @@ fun NetzgramNavHost(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = NetzRoutes.AUTH,
-            modifier = Modifier.fillMaxSize(),
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showMiniPlayer) {
+                GlobalMiniPlayerBar(
+                    modifier = if (isMiniPlayerVisible) {
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                    onOpenChat = activeAudioChatId?.let { targetChatId ->
+                        {
+                            val currentChatId = backStackEntry?.arguments?.getLong(NetzRoutes.ARG_CHAT_ID)
+                            if (currentRoute != NetzRoutes.CHAT || currentChatId != targetChatId) {
+                                navController.navigate(NetzRoutes.chatRoute(targetChatId)) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            NavHost(
+                navController = navController,
+                startDestination = NetzRoutes.AUTH,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .consumeWindowInsets(
+                        if (isMiniPlayerVisible) WindowInsets.statusBars else WindowInsets(0),
+                    ),
             enterTransition = {
                 fadeIn(animationSpec = tween(220)) +
                     slideIntoContainer(
@@ -261,6 +305,7 @@ fun NetzgramNavHost(
                         }
                     },
                 )
+            }
             }
         }
 
