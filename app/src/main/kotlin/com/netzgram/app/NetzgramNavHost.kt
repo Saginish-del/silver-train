@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -38,10 +39,13 @@ import com.netzgram.feature.chats.ChatsViewModel
 import com.netzgram.feature.media.AudioPlaybackMetadataStore
 import com.netzgram.feature.media.GlobalMiniPlayerBar
 import com.netzgram.feature.media.VoicePlayerManager
+import com.netzgram.feature.settings.AppearanceScreen
 import com.netzgram.feature.settings.SettingsScreen
 import com.netzgram.feature.settings.SettingsViewModel
+import com.netzgram.feature.settings.StorageScreen
 import com.netzgram.feature.settings.VaultScreen
 import com.netzgram.feature.settings.VaultViewModel
+import java.io.File
 
 private object NetzRoutes {
     const val AUTH = "auth"
@@ -49,6 +53,8 @@ private object NetzRoutes {
     const val CHAT = "chat/{chatId}"
     const val CHAT_PROFILE = "chat_profile/{chatId}"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "settings/appearance"
+    const val STORAGE = "settings/storage"
     const val VAULT = "vault"
     const val ARG_CHAT_ID = "chatId"
     const val ARG_TARGET_MESSAGE_ID = "targetMessageId"
@@ -304,6 +310,77 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenAppearance = {
+                        navController.navigate(NetzRoutes.APPEARANCE) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenStorage = {
+                        navController.navigate(NetzRoutes.STORAGE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(route = NetzRoutes.APPEARANCE) {
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
+                        authRepository = container.authRepository,
+                        mediaRepository = container.mediaRepository,
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+                AppearanceScreen(
+                    appearance = uiState.appearance,
+                    onBack = { navController.popBackStack() },
+                    onUpdateThemeAmoled = settingsViewModel::updateTrueAmoled,
+                    onUpdateAccent = settingsViewModel::updateAccent,
+                    onUpdateBubbleCornerRadius = settingsViewModel::updateBubbleCornerRadius,
+                    onUpdateFontScale = settingsViewModel::updateFontScale,
+                    onUpdateStickerSize = settingsViewModel::updateStickerSize,
+                    onUpdateShowSeconds = settingsViewModel::updateShowTimeWithSeconds,
+                    onUpdateHidePhone = settingsViewModel::updateHidePhoneNumber,
+                    onUpdateDoubleTapAction = settingsViewModel::updateDoubleTapAction,
+                    onUpdateDisableVoiceAutoplay = settingsViewModel::updateDisableNextVoiceAutoplay,
+                    onUpdateCompactMenu = settingsViewModel::updateCompactMessageMenu,
+                    onUpdateAutoTranslate = settingsViewModel::updateAutoTranslateChats,
+                )
+            }
+
+            composable(route = NetzRoutes.STORAGE) {
+                val context = LocalContext.current
+                val coilCacheDir = androidx.compose.runtime.remember(context) {
+                    File(context.cacheDir, "coil_image_cache")
+                }
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
+                        authRepository = container.authRepository,
+                        mediaRepository = container.mediaRepository,
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    settingsViewModel.refreshStorageStats(coilCacheDir)
+                }
+                StorageScreen(
+                    storageStats = uiState.storageStats,
+                    cacheStats = uiState.cacheStats,
+                    autoCacheClear = uiState.appearance.autoCacheClear,
+                    isLoading = uiState.isLoadingStorageStats,
+                    isClearing = uiState.isClearingCache,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = { settingsViewModel.refreshStorageStats(coilCacheDir) },
+                    onClearCache = { settingsViewModel.confirmClearCache(coilCacheDir) },
+                    onUpdateAutoCacheClear = settingsViewModel::updateAutoCacheClear,
                 )
             }
 

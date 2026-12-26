@@ -16,10 +16,12 @@ import com.netzgram.core.model.MessageRepository
 import com.netzgram.core.model.NetzCoreFeatureState
 import com.netzgram.core.model.NetzCoreRegistry
 import com.netzgram.core.model.NetzSettingsRepository
+import com.netzgram.core.model.StorageStats
 import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.UserRepository
 import com.netzgram.core.model.VideoNoteQuality
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val currentUser: UserProfile? = null,
@@ -37,6 +40,8 @@ data class SettingsUiState(
     val vaultDeletedCount: Int = 0,
     val vaultEditedCount: Int = 0,
     val cacheStats: CacheStats = CacheStats(),
+    val storageStats: StorageStats = StorageStats(),
+    val isLoadingStorageStats: Boolean = false,
     val isLoadingProfile: Boolean = false,
     val isSavingProfile: Boolean = false,
     val isClearingCache: Boolean = false,
@@ -215,6 +220,59 @@ class SettingsViewModel(
         }
     }
 
+    fun refreshStorageStats(coilCacheDir: File? = null) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingStorageStats = true) }
+            val cacheStats = runCatching { settingsRepository.getCacheStats() }.getOrNull()
+            val coilCacheBytes = if (coilCacheDir != null) {
+                withContext(Dispatchers.IO) { calculateDirectorySizeBytes(coilCacheDir) }
+            } else {
+                _uiState.value.storageStats.coilCacheBytes
+            }
+            when (val result = messageRepository.getStorageStatistics()) {
+                is AppResult.Success -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            cacheStats = cacheStats ?: state.cacheStats,
+                            storageStats = result.data.copy(coilCacheBytes = coilCacheBytes),
+                            isLoadingStorageStats = false,
+                        )
+                    }
+                }
+                is AppResult.Error -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            cacheStats = cacheStats ?: state.cacheStats,
+                            storageStats = state.storageStats.copy(coilCacheBytes = coilCacheBytes),
+                            isLoadingStorageStats = false,
+                            errorMessage = result.message.ifBlank { "Unable to load storage statistics." },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun calculateDirectorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(dir)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeLast()
+            val children = current.listFiles() ?: continue
+            for (child in children) {
+                if (child.isDirectory) {
+                    stack.addLast(child)
+                } else if (child.isFile) {
+                    total += child.length()
+                }
+            }
+        }
+        return total
+    }
+
     fun openEditProfileDialog() {
         _uiState.update { it.copy(showEditProfileDialog = true, profileSaveError = null) }
     }
@@ -357,6 +415,12 @@ class SettingsViewModel(
         }
     }
 
+    fun updateAutoTranslateChats(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAutoTranslateChats(enabled)
+        }
+    }
+
     fun updateVideoNoteQuality(quality: VideoNoteQuality) {
         viewModelScope.launch {
             settingsRepository.updateVideoNoteQuality(quality)
@@ -367,9 +431,18 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.updateAutoCacheClear(interval)
             if (interval.maxAgeHours > 0) {
+                runCatching { messageRepository.optimizeStorage(maxAgeHours = interval.maxAgeHours) }
                 val stats = runCatching { settingsRepository.getCacheStats() }.getOrNull()
-                if (stats != null) {
-                    _uiState.update { it.copy(cacheStats = stats) }
+                val storageResult = messageRepository.getStorageStatistics()
+                _uiState.update { state ->
+                    state.copy(
+                        cacheStats = stats ?: state.cacheStats,
+                        storageStats = if (storageResult is AppResult.Success) {
+                            storageResult.data.copy(coilCacheBytes = state.storageStats.coilCacheBytes)
+                        } else {
+                            state.storageStats
+                        },
+                    )
                 }
             }
         }
@@ -461,16 +534,35 @@ class SettingsViewModel(
         _uiState.update { it.copy(showClearCacheDialog = false) }
     }
 
-    fun confirmClearCache() {
+    fun confirmClearCache(coilCacheDir: File? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isClearingCache = true, showClearCacheDialog = false) }
-            when (val result = settingsRepository.clearCache()) {
+            val result = settingsRepository.clearCache()
+            val maxAgeHours = _uiState.value.appearance.autoCacheClear.maxAgeHours
+            when (result) {
                 is AppResult.Success -> {
+                    if (coilCacheDir != null) {
+                        withContext(Dispatchers.IO) {
+                            clearDirectoryContentsSafely(coilCacheDir)
+                        }
+                    }
+                    runCatching { messageRepository.optimizeStorage(maxAgeHours = maxAgeHours) }
                     val stats = runCatching { settingsRepository.getCacheStats() }.getOrDefault(CacheStats())
+                    val storageStats = when (val storageResult = messageRepository.getStorageStatistics()) {
+                        is AppResult.Success -> storageResult.data.copy(
+                            coilCacheBytes = if (coilCacheDir != null) {
+                                withContext(Dispatchers.IO) { calculateDirectorySizeBytes(coilCacheDir) }
+                            } else {
+                                _uiState.value.storageStats.coilCacheBytes
+                            },
+                        )
+                        is AppResult.Error -> StorageStats()
+                    }
                     _uiState.update {
                         it.copy(
                             isClearingCache = false,
                             cacheStats = stats,
+                            storageStats = storageStats,
                             snackbarMessage = "Local cache cleared",
                         )
                     }
@@ -484,6 +576,13 @@ class SettingsViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private fun clearDirectoryContentsSafely(dir: File) {
+        if (!dir.exists() || !dir.isDirectory) return
+        dir.listFiles()?.forEach { child ->
+            runCatching { child.deleteRecursively() }
         }
     }
 

@@ -54,6 +54,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +97,25 @@ fun AppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
+    var sliderRadius by remember(appearance.bubbleCornerRadiusDp) {
+        mutableFloatStateOf(appearance.bubbleCornerRadiusDp.toFloat())
+    }
+    var sliderFontScale by remember(appearance.fontScale) {
+        mutableFloatStateOf(appearance.fontScale)
+    }
+    var sliderStickerSize by remember(appearance.stickerSizeDp) {
+        mutableFloatStateOf(appearance.stickerSizeDp.toFloat())
+    }
+    val previewAppearance = remember(appearance, sliderRadius, sliderFontScale, sliderStickerSize) {
+        appearance.copy(
+            bubbleCornerRadiusDp = sliderRadius.roundToInt()
+                .coerceIn(SettingsViewModel.MIN_BUBBLE_RADIUS_DP, SettingsViewModel.MAX_BUBBLE_RADIUS_DP),
+            fontScale = sliderFontScale
+                .coerceIn(SettingsViewModel.MIN_FONT_SCALE, SettingsViewModel.MAX_FONT_SCALE),
+            stickerSizeDp = sliderStickerSize.roundToInt()
+                .coerceIn(SettingsViewModel.MIN_STICKER_SIZE_DP, SettingsViewModel.MAX_STICKER_SIZE_DP),
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -135,7 +157,7 @@ fun AppearanceScreen(
             item(key = "preview") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppearanceSectionHeader(text = "Live Preview")
-                    MessageBubblePreviewCard(appearance = appearance)
+                    MessageBubblePreviewCard(appearance = previewAppearance)
                 }
             }
 
@@ -187,11 +209,14 @@ fun AppearanceScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             AppearanceSliderRow(
                                 label = "Bubble Corner Radius",
-                                valueText = "${appearance.bubbleCornerRadiusDp} dp",
-                                value = appearance.bubbleCornerRadiusDp.toFloat(),
+                                valueText = "${sliderRadius.roundToInt()} dp",
+                                value = sliderRadius,
                                 valueRange = SettingsViewModel.MIN_BUBBLE_RADIUS_DP.toFloat()..SettingsViewModel.MAX_BUBBLE_RADIUS_DP.toFloat(),
                                 steps = SettingsViewModel.MAX_BUBBLE_RADIUS_DP - SettingsViewModel.MIN_BUBBLE_RADIUS_DP - 1,
-                                onValueChange = { onUpdateBubbleCornerRadius(it.roundToInt()) },
+                                onValueChange = { sliderRadius = it },
+                                onValueChangeFinished = {
+                                    onUpdateBubbleCornerRadius(sliderRadius.roundToInt())
+                                },
                             )
 
                             HorizontalDivider(
@@ -201,13 +226,15 @@ fun AppearanceScreen(
 
                             AppearanceSliderRow(
                                 label = "Font Scale",
-                                valueText = "${(appearance.fontScale * 100f).roundToInt()}%",
-                                value = appearance.fontScale,
+                                valueText = "${(sliderFontScale * 100f).roundToInt()}%",
+                                value = sliderFontScale,
                                 valueRange = SettingsViewModel.MIN_FONT_SCALE..SettingsViewModel.MAX_FONT_SCALE,
                                 steps = 7,
-                                onValueChange = {
-                                    val stepped = ((it * 20f).roundToInt() / 20f)
+                                onValueChange = { sliderFontScale = it },
+                                onValueChangeFinished = {
+                                    val stepped = ((sliderFontScale * 20f).roundToInt() / 20f)
                                         .coerceIn(SettingsViewModel.MIN_FONT_SCALE, SettingsViewModel.MAX_FONT_SCALE)
+                                    sliderFontScale = stepped
                                     onUpdateFontScale(stepped)
                                 },
                             )
@@ -219,13 +246,15 @@ fun AppearanceScreen(
 
                             AppearanceSliderRow(
                                 label = "Sticker Size",
-                                valueText = "${appearance.stickerSizeDp} dp",
-                                value = appearance.stickerSizeDp.toFloat(),
+                                valueText = "${sliderStickerSize.roundToInt()} dp",
+                                value = sliderStickerSize,
                                 valueRange = SettingsViewModel.MIN_STICKER_SIZE_DP.toFloat()..SettingsViewModel.MAX_STICKER_SIZE_DP.toFloat(),
                                 steps = ((SettingsViewModel.MAX_STICKER_SIZE_DP - SettingsViewModel.MIN_STICKER_SIZE_DP) / 10) - 1,
-                                onValueChange = {
-                                    val snapped = ((it / 10f).roundToInt() * 10)
+                                onValueChange = { sliderStickerSize = it },
+                                onValueChangeFinished = {
+                                    val snapped = ((sliderStickerSize / 10f).roundToInt() * 10)
                                         .coerceIn(SettingsViewModel.MIN_STICKER_SIZE_DP, SettingsViewModel.MAX_STICKER_SIZE_DP)
+                                    sliderStickerSize = snapped.toFloat()
                                     onUpdateStickerSize(snapped)
                                 },
                             )
@@ -681,6 +710,7 @@ private fun AppearanceSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors = NetzTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -705,6 +735,7 @@ private fun AppearanceSliderRow(
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             steps = steps.coerceAtLeast(0),
             colors = SliderDefaults.colors(
@@ -778,8 +809,12 @@ fun StorageScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val normalizedCategories = buildNormalizedStorageCategories(storageStats.categories)
-    val maxCategoryBytes = (normalizedCategories.maxOfOrNull { it.sizeBytes } ?: 0L).coerceAtLeast(1L)
+    val normalizedCategories = remember(storageStats.categories) {
+        buildNormalizedStorageCategories(storageStats.categories)
+    }
+    val maxCategoryBytes = remember(normalizedCategories) {
+        (normalizedCategories.maxOfOrNull { it.sizeBytes } ?: 0L).coerceAtLeast(1L)
+    }
     val totalWithCoilBytes = storageStats.totalSizeBytes + storageStats.coilCacheBytes
 
     Scaffold(
