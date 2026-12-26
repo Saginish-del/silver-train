@@ -12,6 +12,7 @@ import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatRepository
 import com.netzgram.core.model.ChatSummary
 import com.netzgram.core.model.ConnectionStatus
+import com.netzgram.core.model.GlobalSearchResult
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageRepository
@@ -136,6 +137,8 @@ data class ChatsUiState(
     val searchQuery: String = "",
     val localSearchResults: List<ChatRowUiModel> = emptyList(),
     val globalSearchResults: List<ChatRowUiModel> = emptyList(),
+    val messageSearchResults: List<ChatMessage> = emptyList(),
+    val recentSearchQueries: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val connectionStatus: ConnectionStatus = ConnectionStatus.CONNECTING,
@@ -150,6 +153,13 @@ data class ChatsUiState(
 ) {
     val activeGhostShieldsCount: Int
         get() = ghostModeFeatures.count { it.enabled && it.descriptor.isAvailable }
+
+    val globalSearchResult: GlobalSearchResult
+        get() = GlobalSearchResult(
+            localChats = localSearchResults.map { it.chat },
+            publicChats = globalSearchResults.map { it.chat },
+            messages = messageSearchResults,
+        )
 }
 
 private data class ChatSourcesSlice(
@@ -214,6 +224,7 @@ class ChatsViewModel(
     private val searchQueryFlow = MutableStateFlow("")
     private val isSearchActiveFlow = MutableStateFlow(false)
     private val remoteSearchResultsFlow = MutableStateFlow<List<ChatSummary>>(emptyList())
+    private val messageSearchResultsFlow = MutableStateFlow<List<ChatMessage>>(emptyList())
 
     private val requestedAvatarFileIds = ConcurrentHashMap.newKeySet<Int>()
     private val avatarObservationJobs = mutableMapOf<Int, Job>()
@@ -552,8 +563,10 @@ class ChatsViewModel(
                     if (query.isEmpty()) {
                         remoteSearchJob?.cancel()
                         remoteSearchResultsFlow.value = emptyList()
+                        messageSearchResultsFlow.value = emptyList()
                         _uiState.update {
                             it.copy(
+                                messageSearchResults = emptyList(),
                                 isSearching = false,
                                 searchError = null,
                             )
@@ -595,14 +608,17 @@ class ChatsViewModel(
         remoteSearchJob?.cancel()
         remoteSearchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true, searchError = null) }
-            when (val result = chatRepository.searchChats(query = query, includeGlobal = true)) {
+            when (val result = chatRepository.searchGlobal(query = query, limit = GLOBAL_SEARCH_LIMIT)) {
                 is AppResult.Success -> {
-                    val remoteMatches = result.data
-                    ensureAvatarsLoaded(remoteMatches)
+                    val globalResult = result.data
+                    val combinedChats = (globalResult.localChats + globalResult.publicChats).distinctBy { it.id }
+                    ensureAvatarsLoaded(combinedChats)
                     if (_uiState.value.searchQuery.trim() == query) {
-                        remoteSearchResultsFlow.value = remoteMatches
+                        remoteSearchResultsFlow.value = combinedChats
+                        messageSearchResultsFlow.value = globalResult.messages
                         _uiState.update {
                             it.copy(
+                                messageSearchResults = globalResult.messages,
                                 isSearching = false,
                                 searchError = null,
                             )
@@ -621,6 +637,20 @@ class ChatsViewModel(
                 }
             }
         }
+    }
+
+    fun recordRecentSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        _uiState.update { current ->
+            val updated = (listOf(trimmed) + current.recentSearchQueries.filterNot { it.equals(trimmed, ignoreCase = true) })
+                .take(MAX_RECENT_SEARCHES)
+            current.copy(recentSearchQueries = updated)
+        }
+    }
+
+    fun clearRecentSearches() {
+        _uiState.update { it.copy(recentSearchQueries = emptyList()) }
     }
 
     fun onTabSelected(tab: ChatTab) {
@@ -671,12 +701,14 @@ class ChatsViewModel(
             isSearchActiveFlow.value = false
             searchQueryFlow.value = ""
             remoteSearchResultsFlow.value = emptyList()
+            messageSearchResultsFlow.value = emptyList()
             _uiState.update {
                 it.copy(
                     isSearchActive = false,
                     searchQuery = "",
                     localSearchResults = emptyList(),
                     globalSearchResults = emptyList(),
+                    messageSearchResults = emptyList(),
                     isSearching = false,
                     searchError = null,
                 )
@@ -691,10 +723,12 @@ class ChatsViewModel(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             remoteSearchResultsFlow.value = emptyList()
+            messageSearchResultsFlow.value = emptyList()
         }
         _uiState.update { current ->
             current.copy(
                 searchQuery = query,
+                messageSearchResults = if (trimmed.isEmpty()) emptyList() else current.messageSearchResults,
                 isSearching = trimmed.isNotEmpty(),
                 searchError = null,
             )
@@ -1186,6 +1220,8 @@ class ChatsViewModel(
         private const val ARCHIVE_INITIAL_PAGE_SIZE = 30
         private const val PAGE_SIZE = 30
         private const val SEARCH_DEBOUNCE_MS = 300L
+        private const val GLOBAL_SEARCH_LIMIT = 25
+        private const val MAX_RECENT_SEARCHES = 8
         private const val AVATAR_DOWNLOAD_PRIORITY = 8
         private const val MAX_CONCURRENT_AVATAR_DOWNLOADS = 4
         private const val PREVIEW_HISTORY_LIMIT = 10
