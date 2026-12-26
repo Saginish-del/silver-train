@@ -1,0 +1,76 @@
+name: Nightly Wave
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      swarm_args:
+        description: 'Аргументы для swarm.py'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  run-wave:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/router/go.mod
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Restore secrets
+        env:
+          ROUTER_KEYS: ${{ secrets.ROUTER_KEYS }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          printf "%s\n" "$ROUTER_KEYS" > tools/router/keys.txt
+          touch tools/router/proxies.txt
+          printf "TG_API_ID=%s\nTG_API_HASH=%s\n" "$TG_API_ID" "$TG_API_HASH" > local.properties
+
+      - name: Start gemini-router
+        run: |
+          cd tools/router
+          go build -o gemini-router .
+          setsid ./gemini-router > router.log 2>&1 < /dev/null &
+          sleep 3
+          curl -sf http://127.0.0.1:4000/api/routing
+
+      - name: Run swarm wave
+        env:
+          SWARM_ARGS: ${{ github.event.inputs.swarm_args }}
+        run: |
+          if [ -n "$SWARM_ARGS" ]; then
+            python3 tools/swarm/swarm.py $SWARM_ARGS
+          elif [ -f nightly_batch.json ]; then
+            python3 tools/swarm/swarm.py nightly_batch.json --timeout 240 --max-retries 6
+          else
+            echo "Холостой тест: swarm пропущен"
+          fi
+
+      - name: Verify build and push
+        run: |
+          ./gradlew :app:assembleDebug testDebugUnitTest --console=plain
+          rm -f tools/router/keys.txt tools/router/proxies.txt tools/router/gemini-router tools/router/router.log local.properties
+          git config user.name "nightly-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if [ -n "$(git status --porcelain)" ]; then
+            git checkout -b "nightly/$(date +%Y-%m-%d-%H%M)"
+            git add -A
+            git commit -m "chore: nightly wave $(date +%Y-%m-%d)"
+            git push -u origin HEAD
+          fi
