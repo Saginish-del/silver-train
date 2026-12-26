@@ -1,13 +1,8 @@
 name: Nightly Wave
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '0 20 * * *'
   workflow_dispatch:
-    inputs:
-      swarm_args:
-        description: 'Аргументы для swarm.py'
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -50,17 +45,11 @@ jobs:
           sleep 3
           curl -sf http://127.0.0.1:4000/api/routing
 
-      - name: Run swarm wave
-        env:
-          SWARM_ARGS: ${{ github.event.inputs.swarm_args }}
+      - name: Run OpenCode agent
         run: |
-          if [ -n "$SWARM_ARGS" ]; then
-            python3 tools/swarm/swarm.py $SWARM_ARGS
-          elif [ -f nightly_batch.json ]; then
-            python3 tools/swarm/swarm.py nightly_batch.json --timeout 240 --max-retries 6
-          else
-            echo "Холостой тест: swarm пропущен"
-          fi
+          [ -f NIGHTLY_TASK.md ] || exit 0
+          npm install -g opencode-ai
+          timeout 60m opencode run "Прочитай tools/swarm/ORCHESTRATOR_RULES.md и NIGHTLY_TASK.md. Выполни все пункты из NIGHTLY_TASK.md. Для тяжёлых правок используй python3 tools/swarm/swarm.py. В конце прогони ./gradlew :app:assembleDebug testDebugUnitTest --console=plain и почини все ошибки компиляции и тестов." || true
 
       - name: Verify build and push
         run: |
