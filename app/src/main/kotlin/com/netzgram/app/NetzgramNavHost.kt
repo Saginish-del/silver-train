@@ -51,6 +51,7 @@ private object NetzRoutes {
     const val SETTINGS = "settings"
     const val VAULT = "vault"
     const val ARG_CHAT_ID = "chatId"
+    const val ARG_TARGET_MESSAGE_ID = "targetMessageId"
 
     fun chatRoute(chatId: Long): String = "chat/$chatId"
     fun chatProfileRoute(chatId: Long): String = "chat_profile/$chatId"
@@ -232,6 +233,9 @@ fun NetzgramNavHost(
                         settingsRepository = container.settingsRepository,
                     ),
                 )
+                val targetMessageId by entry.savedStateHandle
+                    .getStateFlow<Long?>(NetzRoutes.ARG_TARGET_MESSAGE_ID, null)
+                    .collectAsStateWithLifecycle()
                 ChatScreen(
                     viewModel = chatViewModel,
                     mediaRepository = container.mediaRepository,
@@ -240,6 +244,10 @@ fun NetzgramNavHost(
                         navController.navigate(NetzRoutes.chatProfileRoute(chatId)) {
                             launchSingleTop = true
                         }
+                    },
+                    initialTargetMessageId = targetMessageId,
+                    onInitialTargetConsumed = {
+                        entry.savedStateHandle.remove<Long>(NetzRoutes.ARG_TARGET_MESSAGE_ID)
                     },
                 )
             }
@@ -265,6 +273,14 @@ fun NetzgramNavHost(
                 ChatProfileScreen(
                     viewModel = profileViewModel,
                     onNavigateBack = { navController.popBackStack() },
+                    chatRepository = container.chatRepository,
+                    messageRepository = container.messageRepository,
+                    onOpenMessage = { messageId ->
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(NetzRoutes.ARG_TARGET_MESSAGE_ID, messageId)
+                        navController.popBackStack()
+                    },
                 )
             }
 

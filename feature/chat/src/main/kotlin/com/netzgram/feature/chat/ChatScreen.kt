@@ -225,6 +225,8 @@ fun ChatScreen(
     mediaRepository: MediaRepository,
     onNavigateBack: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    initialTargetMessageId: Long? = null,
+    onInitialTargetConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
@@ -278,6 +280,13 @@ fun ChatScreen(
         if (!msg.isNullOrBlank()) {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             viewModel.clearToast()
+        }
+    }
+
+    LaunchedEffect(initialTargetMessageId) {
+        if (initialTargetMessageId != null && initialTargetMessageId != 0L) {
+            viewModel.jumpToMessage(initialTargetMessageId, highlight = true)
+            onInitialTargetConsumed()
         }
     }
 

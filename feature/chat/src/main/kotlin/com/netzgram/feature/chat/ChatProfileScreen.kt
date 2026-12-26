@@ -88,6 +88,7 @@ import com.netzgram.core.model.ChatProfileInfo
 import com.netzgram.core.model.ChatRepository
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
+import com.netzgram.core.model.MessageRepository
 import com.netzgram.core.model.NetzSettingsRepository
 import com.netzgram.core.model.UserPresence
 import kotlinx.coroutines.Job
@@ -356,6 +357,9 @@ fun ChatProfileScreen(
     viewModel: ChatProfileViewModel,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    chatRepository: ChatRepository? = null,
+    messageRepository: MessageRepository? = null,
+    onOpenMessage: ((Long) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = NetzTheme.colors
@@ -587,6 +591,35 @@ fun ChatProfileScreen(
                                     copyToClipboard("Username", "@$username", "Copied @$username")
                                 },
                             )
+                        }
+
+                        if (chatRepository != null && messageRepository != null) {
+                            item(key = "shared_media") {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = colors.surface,
+                                    border = BorderStroke(1.dp, colors.border),
+                                ) {
+                                    ChatProfileSharedMediaSection(
+                                        chatId = uiState.chatId,
+                                        chatKind = profile.kind,
+                                        chatRepository = chatRepository,
+                                        messageRepository = messageRepository,
+                                        onMessageClick = { messageId ->
+                                            onOpenMessage?.invoke(messageId)
+                                        },
+                                        onMemberClick = { member ->
+                                            val target = member.username
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { "@$it" }
+                                                ?: member.displayName
+                                            copyToClipboard("Member", target, "Copied $target")
+                                        },
+                                        modifier = Modifier.clip(RoundedCornerShape(18.dp)),
+                                    )
+                                }
+                            }
                         }
 
                         item(key = "bottom_spacer") {
