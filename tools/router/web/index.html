@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gemini-router</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --red: #f85149;
+      --btn-bg: #21262d;
+      --btn-hover: #30363d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (min-width: 600px) {
+      .stats-grid {
+        grid-template-columns: repeat(5, 1fr);
+      }
+    }
+
+    .card-value.green { color: var(--green); }
+    .card-value.yellow { color: var(--yellow); }
+    .card-value.red { color: var(--red); }
+    .card-value.orange { color: #f0883e; }
+
+    .routing-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .routing-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .routing-controls select {
+      background: var(--btn-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .effort-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .effort-btn {
+      border: none;
+      border-radius: 0;
+      padding: 5px 10px;
+      font-size: 11px;
+      background: var(--btn-bg);
+      color: var(--muted);
+    }
+
+    .effort-btn.active {
+      background: #1f6feb;
+      color: #ffffff;
+    }
+
+    .chain-view {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .chain-step {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(88, 166, 255, 0.08);
+      color: var(--text);
+    }
+
+    .chain-step.primary {
+      border-color: rgba(63, 185, 80, 0.5);
+      background: rgba(63, 185, 80, 0.12);
+      color: var(--green);
+    }
+
+    .slots-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slots-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .slots-table-wrap {
+      overflow-x: auto;
+    }
+
+    .slots-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .slots-table th, .slots-table td {
+      text-align: left;
+      padding: 6px 8px;
+      border-top: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .slots-table th {
+      border-top: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .status-pill {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .status-pill.alive { color: var(--green); border-color: rgba(63,185,80,0.45); background: rgba(63,185,80,0.08); }
+    .status-pill.cooldown { color: #f0883e; border-color: rgba(240,136,62,0.55); background: rgba(240,136,62,0.12); }
+    .status-pill.daily_blocked { color: var(--yellow); border-color: rgba(210,153,34,0.5); background: rgba(210,153,34,0.1); }
+    .status-pill.dead { color: var(--red); border-color: rgba(248,81,73,0.5); background: rgba(248,81,73,0.1); }
+
+    .slots-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .card-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .card-value {
+      font-size: 20px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-value.green { color: var(--green); }
+    .card-value.yellow { color: var(--yellow); }
+    .card-value.red { color: var(--red); }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    label {
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 115px;
+      resize: vertical;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      appearance: none;
+      background: var(--btn-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--btn-hover);
+      border-color: #8b949e;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #1f6feb;
+      border-color: #388bfd;
+      color: #ffffff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #388bfd;
+    }
+
+    .toast {
+      display: none;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .toast.show { display: block; }
+    .toast.ok { border-color: rgba(63, 185, 80, 0.5); color: var(--green); }
+    .toast.err { border-color: rgba(248, 81, 73, 0.5); color: var(--red); }
+    .toast.info { border-color: rgba(88, 166, 255, 0.5); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="dot"></span>
+        <span>gemini-router</span>
+      </div>
+      <span class="badge">http://127.0.0.1:4000</span>
+    </header>
+
+    <div class="stats-grid">
+      <div class="card">
+        <div class="card-label">Живые ключи</div>
+        <div class="card-value green" id="stat-live">0 / 0</div>
+      </div>
+      <div class="card">
+        <div class="card-label">В паузе (429/503)</div>
+        <div class="card-value orange" id="stat-cooldown">0</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Активные прокси</div>
+        <div class="card-value" id="stat-proxies">0</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Всего запросов</div>
+        <div class="card-value" id="stat-requests">0</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Бан на сутки</div>
+        <div class="card-value yellow" id="stat-daily">0</div>
+      </div>
+    </div>
+
+    <div class="routing-panel">
+      <div class="slots-header">
+        <strong>Стартовая модель и reasoning</strong>
+        <span class="hint" id="routing-effort-hint">effort: medium</span>
+      </div>
+      <div class="routing-controls">
+        <select id="routing-model">
+          <option value="gemini-helium">gemini-helium</option>
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+        </select>
+        <div class="effort-group" id="effort-group">
+          <button type="button" class="effort-btn" data-effort="low">low</button>
+          <button type="button" class="effort-btn active" data-effort="medium">medium</button>
+          <button type="button" class="effort-btn" data-effort="high">high</button>
+        </div>
+      </div>
+      <div class="chain-view" id="fallback-chain-view"></div>
+    </div>
+
+    <div class="slots-panel">
+      <div class="slots-header">
+        <div>
+          <strong>Слоты ключей</strong>
+        </div>
+        <div class="slots-actions">
+          <button class="btn-sm" id="btn-reset-bans">Сбросить баны</button>
+        </div>
+      </div>
+      <div class="slots-table-wrap">
+        <table class="slots-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Ключ</th>
+              <th>Статус</th>
+              <th>Причина паузы / Ошибка</th>
+            </tr>
+          </thead>
+          <tbody id="slots-tbody">
+            <tr><td colspan="4" class="hint">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div class="field">
+      <div class="field-header">
+        <label for="keys-input">Ключи Gemini API (keys.txt)</label>
+        <span class="hint">по одному в строке, # игнорируется</span>
+      </div>
+      <textarea id="keys-input" spellcheck="false" placeholder="AIzaSy..."></textarea>
+    </div>
+
+    <div class="field">
+      <div class="field-header">
+        <label for="proxies-input">Прокси (proxies.txt)</label>
+        <span class="hint">http://, https://, socks5:// (Sticky IP)</span>
+      </div>
+      <textarea id="proxies-input" spellcheck="false" placeholder="socks5://user:pass@127.0.0.1:1080"></textarea>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="btn-save">Сохранить пул</button>
+      <button id="btn-check">Проверить все ключи</button>
+      <button id="btn-zed">Подключить Zed в 1 клик</button>
+      <button id="btn-copy">Скопировать конфиг OpenAI</button>
+      <a href="/orchestrator" class="primary" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#238636;border-color:#2ea043;color:#ffffff;border-radius:8px;padding:9px 12px;font-size:12px;font-weight:500;">🚀 Оркестратор агентов</a>
+    </div>
+    <div class="hint" style="text-align:center;">
+      Модели: gemini-helium, gemini-4-hydrogen, gemini-3.8-flash, gemini-3.6-flash, gemini-3-flash-preview, gemini-3.5-flash-lite
+    </div>
+  </div>
+
+  <script>
+    const elLive = document.getElementById('stat-live');
+    const elCooldown = document.getElementById('stat-cooldown');
+    const elProxies = document.getElementById('stat-proxies');
+    const elRequests = document.getElementById('stat-requests');
+    const elDaily = document.getElementById('stat-daily');
+    const elSlotsTbody = document.getElementById('slots-tbody');
+    const elRoutingModel = document.getElementById('routing-model');
+    const elRoutingEffortHint = document.getElementById('routing-effort-hint');
+    const elFallbackChainView = document.getElementById('fallback-chain-view');
+    const elEffortButtons = Array.from(document.querySelectorAll('#effort-group .effort-btn'));
+    const btnResetBans = document.getElementById('btn-reset-bans');
+    const elKeys = document.getElementById('keys-input');
+    const elProxiesInput = document.getElementById('proxies-input');
+    const elToast = document.getElementById('toast');
+
+    const btnSave = document.getElementById('btn-save');
+    const btnCheck = document.getElementById('btn-check');
+    const btnZed = document.getElementById('btn-zed');
+    const btnCopy = document.getElementById('btn-copy');
+
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      elToast.textContent = msg;
+      elToast.className = 'toast show ' + type;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        elToast.classList.remove('show');
+      }, 6000);
+    }
+
+    function getCooldownDeadlineMs(slot) {
+      if (!slot || typeof slot !== 'object') return null;
+      const rem = Number(slot.cooldown_remaining_sec);
+      if (Number.isFinite(rem) && rem > 0) {
+        return Date.now() + rem * 1000;
+      }
+      if (typeof slot.cooldown_until === 'string' && slot.cooldown_until.trim() !== '') {
+        const parsed = Date.parse(slot.cooldown_until);
+        if (Number.isFinite(parsed)) {
+          return parsed;
+        }
+      }
+      return null;
+    }
+
+    function formatCooldownLabel(untilMs, nowMs = Date.now()) {
+      if (!Number.isFinite(untilMs)) return 'ПАУЗА';
+      const remSec = Math.max(0, Math.ceil((untilMs - nowMs) / 1000));
+      return `ПАУЗА ${remSec}с`;
+    }
+
+    function tickCooldowns() {
+      const nowMs = Date.now();
+      const pills = elSlotsTbody.querySelectorAll('.status-pill.cooldown[data-cooldown-until]');
+      for (const pill of pills) {
+        const untilMs = Number(pill.dataset.cooldownUntil);
+        if (Number.isFinite(untilMs)) {
+          pill.textContent = formatCooldownLabel(untilMs, nowMs);
+        }
+      }
+    }
+
+    function renderSlots(slots) {
+      elSlotsTbody.replaceChildren();
+      if (!Array.isArray(slots) || slots.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'hint';
+        td.textContent = 'Нет ключей в пуле';
+        tr.appendChild(td);
+        elSlotsTbody.appendChild(tr);
+        return;
+      }
+
+      for (const s of slots) {
+        const tr = document.createElement('tr');
+
+        const tdIdx = document.createElement('td');
+        tdIdx.className = 'mono';
+        tdIdx.textContent = `#${s.index}`;
+        tr.appendChild(tdIdx);
+
+        const tdKey = document.createElement('td');
+        tdKey.className = 'mono';
+        tdKey.textContent = s.masked_key || '***';
+        tr.appendChild(tdKey);
+
+        const tdStatus = document.createElement('td');
+        const pill = document.createElement('span');
+        pill.className = `status-pill ${s.status || 'alive'}`;
+        if (s.status === 'daily_blocked') {
+          pill.textContent = 'БАН 24ч';
+        } else if (s.status === 'cooldown') {
+          const untilMs = getCooldownDeadlineMs(s);
+          if (untilMs !== null) {
+            pill.dataset.cooldownUntil = String(untilMs);
+            pill.textContent = formatCooldownLabel(untilMs);
+          } else {
+            pill.textContent = 'ПАУЗА';
+          }
+        } else if (s.status === 'dead') {
+          pill.textContent = 'МЁРТВ';
+        } else {
+          pill.textContent = 'ГОТОВ';
+        }
+        tdStatus.appendChild(pill);
+        tr.appendChild(tdStatus);
+
+        const tdReason = document.createElement('td');
+        tdReason.className = 'hint';
+        tdReason.textContent = s.last_error || s.ban_reason || '';
+        tr.appendChild(tdReason);
+
+        elSlotsTbody.appendChild(tr);
+      }
+    }
+
+    async function parseJSONSafe(res) {
+      try {
+        return await res.json();
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function applyStats(data) {
+      elLive.textContent = `${data.live_keys} / ${data.total_keys}`;
+      elCooldown.textContent = data.cooldown_keys || 0;
+      elProxies.textContent = data.active_proxies;
+      elRequests.textContent = data.total_requests;
+      elDaily.textContent = data.daily_blocked;
+      renderSlots(data.slots);
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Ошибка загрузки статистики (${res.status})`, 'err');
+          return;
+        }
+        applyStats(data);
+      } catch (e) {
+        showToast('Ошибка загрузки статистики: ' + e.message, 'err');
+      }
+    }
+
+    btnResetBans.addEventListener('click', async () => {
+      btnResetBans.disabled = true;
+      try {
+        const res = await fetch('/api/reset-bans', { method: 'POST' });
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Не удалось сбросить баны (${res.status})`, 'err');
+          return;
+        }
+        const resetCount = Number(data.reset);
+        if (data.reset !== undefined && Number.isFinite(resetCount)) {
+          showToast(`Баны сброшены: ${resetCount}`, 'ok');
+        } else {
+          showToast('Баны сброшены', 'ok');
+        }
+        if (data.stats) applyStats(data.stats);
+        await loadStats();
+      } catch (e) {
+        showToast('Ошибка сети: ' + e.message, 'err');
+      } finally {
+        btnResetBans.disabled = false;
+      }
+    });
+
+    async function loadPoolFiles() {
+      try {
+        const res = await fetch('/api/pool');
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Не удалось загрузить keys.txt / proxies.txt (${res.status})`, 'err');
+          return;
+        }
+        elKeys.value = data.keys || '';
+        elProxiesInput.value = data.proxies || '';
+      } catch (e) {
+        showToast('Не удалось загрузить keys.txt / proxies.txt: ' + e.message, 'err');
+      }
+    }
+
+    btnSave.addEventListener('click', async () => {
+      btnSave.disabled = true;
+      try {
+        const res = await fetch('/api/pool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            keys: elKeys.value,
+            proxies: elProxiesInput.value
+          })
+        });
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Ошибка сохранения пула (${res.status})`, 'err');
+          return;
+        }
+        showToast(`Пул сохранён: ключей ${data.total_keys}, прокси ${data.active_proxies}`, 'ok');
+        loadStats();
+      } catch (e) {
+        showToast('Ошибка сети: ' + e.message, 'err');
+      } finally {
+        btnSave.disabled = false;
+      }
+    });
+
+    btnCheck.addEventListener('click', async () => {
+      btnCheck.disabled = true;
+      const orig = btnCheck.textContent;
+      btnCheck.textContent = 'Проверка...';
+      try {
+        const res = await fetch('/api/check', { method: 'POST' });
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Ошибка проверки ключей (${res.status})`, 'err');
+          return;
+        }
+        let msg = `Проверка завершена (${data.total}): живых ${data.alive}, мёртвых ${data.dead}, 429 ${data.rate_limited}, ошибок ${data.errors}`;
+        if (data.first_error) {
+          msg += ` | Первая ошибка: ${data.first_error}`;
+        }
+        showToast(msg, data.alive > 0 ? 'ok' : 'err');
+        loadStats();
+      } catch (e) {
+        showToast('Ошибка проверки: ' + e.message, 'err');
+      } finally {
+        btnCheck.disabled = false;
+        btnCheck.textContent = orig;
+      }
+    });
+
+    btnZed.addEventListener('click', async () => {
+      btnZed.disabled = true;
+      try {
+        const res = await fetch('/api/zed', { method: 'POST' });
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Не удалось настроить Zed (${res.status})`, 'err');
+          return;
+        }
+        showToast(`Zed настроен: ${data.config_path}`, 'ok');
+      } catch (e) {
+        showToast('Ошибка настройки Zed: ' + e.message, 'err');
+      } finally {
+        btnZed.disabled = false;
+      }
+    });
+
+    btnCopy.addEventListener('click', async () => {
+      const cfg = JSON.stringify({
+        base_url: 'http://127.0.0.1:4000/v1',
+        api_key: 'gemini-router',
+        model: 'gemini-3.6-flash',
+        available_models: [
+          'gemini-helium',
+          'gemini-4-hydrogen',
+          'gemini-3.8-flash',
+          'gemini-3.6-flash',
+          'gemini-3-flash-preview',
+          'gemini-3.5-flash-lite'
+        ]
+      }, null, 2);
+
+      try {
+        await navigator.clipboard.writeText(cfg);
+        showToast('Конфиг OpenAI (Base URL: http://127.0.0.1:4000/v1) скопирован', 'ok');
+      } catch (_) {
+        showToast('Base URL: http://127.0.0.1:4000/v1 | Key: gemini-router', 'info');
+      }
+    });
+
+    function applyRouting(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (cfg.default_model) elRoutingModel.value = cfg.default_model;
+      const effort = cfg.reasoning_effort || 'medium';
+      elRoutingEffortHint.textContent = `effort: ${effort}`;
+      for (const btn of elEffortButtons) {
+        btn.classList.toggle('active', btn.dataset.effort === effort);
+      }
+      elFallbackChainView.replaceChildren();
+      const chain = Array.isArray(cfg.fallback_chain) ? cfg.fallback_chain : [];
+      chain.forEach((m, idx) => {
+        if (idx > 0) {
+          const arrow = document.createElement('span');
+          arrow.className = 'hint';
+          arrow.textContent = '→';
+          elFallbackChainView.appendChild(arrow);
+        }
+        const badge = document.createElement('span');
+        badge.className = idx === 0 ? 'chain-step primary' : 'chain-step';
+        badge.textContent = m;
+        elFallbackChainView.appendChild(badge);
+      });
+    }
+
+    async function loadRouting() {
+      try {
+        const res = await fetch('/api/routing');
+        const data = await parseJSONSafe(res);
+        if (res.ok) applyRouting(data);
+      } catch (_) {}
+    }
+
+    async function saveRouting(payload) {
+      try {
+        const res = await fetch('/api/routing', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await parseJSONSafe(res);
+        if (!res.ok) {
+          showToast(data.error || `Ошибка сохранения маршрутизации (${res.status})`, 'err');
+          return;
+        }
+        applyRouting(data);
+        showToast(`Маршрутизация: ${data.default_model} (${data.reasoning_effort})`, 'ok');
+      } catch (e) {
+        showToast('Ошибка сети: ' + e.message, 'err');
+      }
+    }
+
+    elRoutingModel.addEventListener('change', () => {
+      saveRouting({ default_model: elRoutingModel.value });
+    });
+
+    for (const btn of elEffortButtons) {
+      btn.addEventListener('click', () => {
+        saveRouting({ default_model: elRoutingModel.value, reasoning_effort: btn.dataset.effort });
+      });
+    }
+
+    loadRouting();
+    loadPoolFiles();
+    loadStats();
+    setInterval(loadStats, 3000);
+    setInterval(tickCooldowns, 1000);
+  </script>
+</body>
+</html>
