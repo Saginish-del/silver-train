@@ -188,6 +188,7 @@ import com.netzgram.feature.media.MediaPreviewBottomSheet
 import com.netzgram.feature.media.PhotoMessageContent
 import com.netzgram.feature.media.StickerGifEmojiDrawer
 import com.netzgram.feature.media.StickerMessageContent
+import com.netzgram.feature.media.StickerPackBottomSheet
 import com.netzgram.feature.media.VideoMessageContent
 import com.netzgram.feature.media.VideoNoteMessageContent
 import com.netzgram.feature.media.VoiceMessageContent
@@ -244,6 +245,7 @@ fun ChatScreen(
     var highlightedMessageId by remember { mutableStateOf<Long?>(null) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showStickerDrawer by remember { mutableStateOf(false) }
+    var activeStickerSetId by remember { mutableStateOf<Long?>(null) }
     var newMessagesWhileScrolledUp by remember { mutableIntStateOf(0) }
 
     val canSend = uiState.chat?.canSendMessages ?: (uiState.chat?.kind != ChatKind.CHANNEL)
@@ -514,6 +516,13 @@ fun ChatScreen(
 
     val onOpenGalleryStable: (Long) -> Unit = remember(viewModel) {
         { messageId -> viewModel.openMediaGallery(messageId) }
+    }
+    val onOpenStickerPackStable: (Long) -> Unit = remember {
+        { setId ->
+            if (setId != 0L) {
+                activeStickerSetId = setId
+            }
+        }
     }
     val onOpenDocumentStable: (String, String) -> Unit = remember(context) {
         { localPath, mimeType ->
@@ -848,6 +857,7 @@ fun ChatScreen(
                                                     captionEntities = message.captionEntities,
                                                     mediaRepository = mediaRepository,
                                                     onOpenGallery = onOpenGalleryStable,
+                                                    onOpenStickerPack = onOpenStickerPackStable,
                                                     onOpenDocument = onOpenDocumentStable,
                                                     onMentionClick = onMentionClickStable,
                                                     onHashtagClick = onHashtagClickStable,
@@ -1664,6 +1674,24 @@ fun ChatScreen(
             initialIndex = galleryIndex,
             mediaRepository = mediaRepository,
             onDismiss = viewModel::dismissMediaGallery,
+        )
+    }
+
+    // Sticker Pack Preview Bottom Sheet
+    activeStickerSetId?.let { setId ->
+        StickerPackBottomSheet(
+            setId = setId,
+            messageRepository = viewModel.messageRepository,
+            mediaRepository = mediaRepository,
+            onDismiss = { activeStickerSetId = null },
+            onStickerClick = if (canSend) {
+                { sticker ->
+                    viewModel.sendSticker(sticker)
+                    activeStickerSetId = null
+                }
+            } else {
+                null
+            },
         )
     }
 }
@@ -3791,6 +3819,7 @@ private fun MessageBodyContent(
     captionEntities: List<TextSpan>,
     mediaRepository: MediaRepository,
     onOpenGallery: (Long) -> Unit,
+    onOpenStickerPack: (Long) -> Unit,
     onOpenDocument: (localPath: String, mimeType: String) -> Unit,
     onMentionClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
@@ -3937,6 +3966,9 @@ private fun MessageBodyContent(
             StickerMessageContent(
                 sticker = body,
                 mediaRepository = mediaRepository,
+                onOpenStickerPack = onOpenStickerPack,
+                onLongPress = onLongPress,
+                onDoubleTap = onDoubleTap,
             )
         }
         is MessageBody.Animation -> {
