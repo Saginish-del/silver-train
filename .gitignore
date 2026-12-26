@@ -1,0 +1,46 @@
+# Gradle / Build
+.gradle/
+build/
+**/build/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local configuration & secrets (NEVER commit!)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Keystores
+*.jks
+*.keystore
+
+# Captures & logs
+captures/
+.externalNativeBuild/
+.cxx/
+*.log
+
+.kotlin/
+.env
+.env.*
+*.jks
+*.keystore
+
+.kotlin/
+.env
+.env.*
+*.jks
+*.keystore
+
+.kotlin/
+.env
+.env.*
+*.jks
+*.keystore

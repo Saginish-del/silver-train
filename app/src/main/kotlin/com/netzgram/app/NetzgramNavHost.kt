@@ -1,0 +1,272 @@
+package com.netzgram.app
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.netzgram.core.designsystem.NetzSplashOverlay
+import com.netzgram.core.model.AuthState
+import com.netzgram.core.model.ConnectionStatus
+import com.netzgram.feature.auth.AuthScreen
+import com.netzgram.feature.auth.AuthViewModel
+import com.netzgram.feature.chat.ChatProfileScreen
+import com.netzgram.feature.chat.ChatProfileViewModel
+import com.netzgram.feature.chat.ChatScreen
+import com.netzgram.feature.chat.ChatViewModel
+import com.netzgram.feature.chats.ChatsScreen
+import com.netzgram.feature.chats.ChatsViewModel
+import com.netzgram.feature.settings.SettingsScreen
+import com.netzgram.feature.settings.SettingsViewModel
+import com.netzgram.feature.settings.VaultScreen
+import com.netzgram.feature.settings.VaultViewModel
+
+private object NetzRoutes {
+    const val AUTH = "auth"
+    const val CHATS = "chats"
+    const val CHAT = "chat/{chatId}"
+    const val CHAT_PROFILE = "chat_profile/{chatId}"
+    const val SETTINGS = "settings"
+    const val VAULT = "vault"
+    const val ARG_CHAT_ID = "chatId"
+
+    fun chatRoute(chatId: Long): String = "chat/$chatId"
+    fun chatProfileRoute(chatId: Long): String = "chat_profile/$chatId"
+}
+
+@Composable
+fun NetzgramNavHost(
+    container: AppContainer,
+    modifier: Modifier = Modifier,
+) {
+    val navController = rememberNavController()
+    val authState by container.authRepository.authState.collectAsStateWithLifecycle()
+    val connectionStatus by container.authRepository.connectionStatus.collectAsStateWithLifecycle()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    LaunchedEffect(authState, currentRoute) {
+        when (authState) {
+            is AuthState.Ready -> {
+                if (currentRoute == null || currentRoute == NetzRoutes.AUTH) {
+                    navController.navigate(NetzRoutes.CHATS) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is AuthState.WaitPhoneNumber,
+            is AuthState.WaitCode,
+            is AuthState.WaitPassword,
+            is AuthState.WaitRegistration,
+            is AuthState.MissingCredentials,
+            is AuthState.Closed,
+            -> {
+                if (currentRoute != NetzRoutes.AUTH) {
+                    navController.navigate(NetzRoutes.AUTH) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is AuthState.Initializing,
+            is AuthState.LoggingOut,
+            is AuthState.Closing,
+            -> Unit
+        }
+    }
+
+    val splashStatusText = when (connectionStatus) {
+        ConnectionStatus.WAITING_FOR_NETWORK -> "Waiting for network..."
+        ConnectionStatus.CONNECTING_TO_PROXY -> "Connecting to proxy..."
+        ConnectionStatus.CONNECTING -> "Connecting to Netzgram..."
+        ConnectionStatus.UPDATING -> "Syncing encrypted session..."
+        ConnectionStatus.READY -> "Initializing Netzgram..."
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = NetzRoutes.AUTH,
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                fadeIn(animationSpec = tween(220)) +
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = tween(240),
+                        initialOffset = { it / 6 },
+                    )
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(200)) +
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = tween(240),
+                        targetOffset = { it / 6 },
+                    )
+            },
+            popEnterTransition = {
+                fadeIn(animationSpec = tween(220)) +
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = tween(240),
+                        initialOffset = { it / 6 },
+                    )
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(200)) +
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = tween(240),
+                        targetOffset = { it / 6 },
+                    )
+            },
+        ) {
+            composable(route = NetzRoutes.AUTH) {
+                val authViewModel: AuthViewModel = viewModel(
+                    factory = AuthViewModel.factory(container.authRepository),
+                )
+                AuthScreen(viewModel = authViewModel)
+            }
+
+            composable(route = NetzRoutes.CHATS) {
+                val chatsViewModel: ChatsViewModel = viewModel(
+                    factory = ChatsViewModel.factory(
+                        chatRepository = container.chatRepository,
+                        messageRepository = container.messageRepository,
+                        authRepository = container.authRepository,
+                        userRepository = container.userRepository,
+                        mediaRepository = container.mediaRepository,
+                        settingsRepository = container.settingsRepository,
+                    ),
+                )
+                ChatsScreen(
+                    viewModel = chatsViewModel,
+                    onOpenChat = { chatId ->
+                        navController.navigate(NetzRoutes.chatRoute(chatId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenSettings = {
+                        navController.navigate(NetzRoutes.SETTINGS) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(
+                route = NetzRoutes.CHAT,
+                arguments = listOf(
+                    navArgument(NetzRoutes.ARG_CHAT_ID) {
+                        type = NavType.LongType
+                    },
+                ),
+            ) { entry ->
+                val chatId = entry.arguments?.getLong(NetzRoutes.ARG_CHAT_ID) ?: return@composable
+                val chatViewModel: ChatViewModel = viewModel(
+                    key = "chat_$chatId",
+                    factory = ChatViewModel.factory(
+                        chatId = chatId,
+                        chatRepository = container.chatRepository,
+                        messageRepository = container.messageRepository,
+                        mediaRepository = container.mediaRepository,
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                    ),
+                )
+                ChatScreen(
+                    viewModel = chatViewModel,
+                    mediaRepository = container.mediaRepository,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenProfile = {
+                        navController.navigate(NetzRoutes.chatProfileRoute(chatId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(
+                route = NetzRoutes.CHAT_PROFILE,
+                arguments = listOf(
+                    navArgument(NetzRoutes.ARG_CHAT_ID) {
+                        type = NavType.LongType
+                    },
+                ),
+            ) { entry ->
+                val chatId = entry.arguments?.getLong(NetzRoutes.ARG_CHAT_ID) ?: return@composable
+                val profileViewModel: ChatProfileViewModel = viewModel(
+                    key = "chat_profile_$chatId",
+                    factory = ChatProfileViewModel.factory(
+                        chatId = chatId,
+                        chatRepository = container.chatRepository,
+                        mediaRepository = container.mediaRepository,
+                        settingsRepository = container.settingsRepository,
+                    ),
+                )
+                ChatProfileScreen(
+                    viewModel = profileViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(route = NetzRoutes.SETTINGS) {
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
+                        authRepository = container.authRepository,
+                        mediaRepository = container.mediaRepository,
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenVault = {
+                        navController.navigate(NetzRoutes.VAULT) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(route = NetzRoutes.VAULT) {
+                val vaultViewModel: VaultViewModel = viewModel(
+                    factory = VaultViewModel.factory(
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                VaultScreen(
+                    viewModel = vaultViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenChat = { chatId ->
+                        navController.navigate(NetzRoutes.chatRoute(chatId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+        }
+
+        NetzSplashOverlay(
+            visible = authState is AuthState.Initializing,
+            statusText = splashStatusText,
+        )
+    }
+}
