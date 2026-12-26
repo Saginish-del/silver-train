@@ -857,6 +857,29 @@ class ChatViewModel(
         }
     }
 
+    fun votePoll(messageId: Long, optionIds: List<Int>) {
+        if (optionIds.isEmpty()) return
+        viewModelScope.launch {
+            when (val result = messageRepository.setPollAnswer(chatId, messageId, optionIds)) {
+                is AppResult.Success -> Unit
+                is AppResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.message) }
+                }
+            }
+        }
+    }
+
+    fun retractPollVote(messageId: Long) {
+        viewModelScope.launch {
+            when (val result = messageRepository.setPollAnswer(chatId, messageId, emptyList())) {
+                is AppResult.Success -> Unit
+                is AppResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.message) }
+                }
+            }
+        }
+    }
+
     fun openEditHistory(message: ChatMessage) {
         editHistoryJob?.cancel()
         _uiState.update {

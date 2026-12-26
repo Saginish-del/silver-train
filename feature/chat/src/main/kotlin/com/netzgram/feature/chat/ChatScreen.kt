@@ -526,6 +526,33 @@ fun ChatScreen(
     val onHashtagClickStable: (String) -> Unit = remember(viewModel) {
         { hashtag -> viewModel.openSearch(initialQuery = hashtag) }
     }
+    val onOpenUrlStable: (String) -> Unit = remember(context) {
+        { rawUrl ->
+            val trimmed = rawUrl.trim()
+            if (trimmed.isNotEmpty()) {
+                val targetUrl = if (trimmed.startsWith("http://", ignoreCase = true) ||
+                    trimmed.startsWith("https://", ignoreCase = true)
+                ) {
+                    trimmed
+                } else {
+                    "https://$trimmed"
+                }
+                val intent = android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(targetUrl),
+                )
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    val onVotePollStable: (Long, List<Int>) -> Unit = remember(viewModel) {
+        { msgId, optionIds -> viewModel.votePoll(msgId, optionIds) }
+    }
+    val onRetractPollVoteStable: (Long) -> Unit = remember(viewModel) {
+        { msgId -> viewModel.retractPollVote(msgId) }
+    }
 
     val buildDoubleTapHandler: (ChatMessage) -> (() -> Unit)? = { msg ->
         if (uiState.isSelectionMode) {
@@ -815,6 +842,9 @@ fun ChatScreen(
                                                     onOpenDocument = onOpenDocumentStable,
                                                     onMentionClick = onMentionClickStable,
                                                     onHashtagClick = onHashtagClickStable,
+                                                    onOpenUrl = onOpenUrlStable,
+                                                    onVotePoll = onVotePollStable,
+                                                    onRetractPollVote = onRetractPollVoteStable,
                                                     onLongPress = onLongPress,
                                                     onDoubleTap = onDoubleTap,
                                                 )
@@ -3755,20 +3785,33 @@ private fun MessageBodyContent(
     onOpenDocument: (localPath: String, mimeType: String) -> Unit,
     onMentionClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onVotePoll: (Long, List<Int>) -> Unit,
+    onRetractPollVote: (Long) -> Unit,
     onLongPress: () -> Unit,
     onDoubleTap: (() -> Unit)?,
 ) {
     val colors = NetzTheme.colors
     when (body) {
         is MessageBody.Text -> {
-            NetzRichText(
-                text = body.text,
-                spans = body.entities,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textPrimary,
-                onMentionClick = onMentionClick,
-                onHashtagClick = onHashtagClick,
-            )
+            val preview = body.linkPreview
+            Column {
+                NetzRichText(
+                    text = body.text,
+                    spans = body.entities,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.textPrimary,
+                    onMentionClick = onMentionClick,
+                    onHashtagClick = onHashtagClick,
+                )
+                if (preview != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    NetzLinkPreviewCard(
+                        preview = preview,
+                        onClick = onOpenUrl,
+                    )
+                }
+            }
         }
         is MessageBody.Photo -> {
             val useRichCaption = captionEntities.isNotEmpty() && body.photo.caption.isNotBlank()
@@ -3912,9 +3955,9 @@ private fun MessageBodyContent(
         is MessageBody.Poll -> {
             NetzPollCard(
                 poll = body,
-                isOutgoing = false,
-                onVote = {},
-                onRetractVote = {},
+                isOutgoing = isOutgoing,
+                onVote = { optionIds -> onVotePoll(messageId, optionIds) },
+                onRetractVote = { onRetractPollVote(messageId) },
             )
         }
         is MessageBody.Contact -> {
