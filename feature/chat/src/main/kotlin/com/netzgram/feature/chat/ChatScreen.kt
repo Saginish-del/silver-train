@@ -245,6 +245,8 @@ fun ChatScreen(
     var highlightedMessageId by remember { mutableStateOf<Long?>(null) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showStickerDrawer by remember { mutableStateOf(false) }
+    var showSendOptionsMenu by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
     var activeStickerSetId by remember { mutableStateOf<Long?>(null) }
     var newMessagesWhileScrolledUp by remember { mutableIntStateOf(0) }
 
@@ -1192,7 +1194,20 @@ fun ChatScreen(
             ChatComposer(
                 text = uiState.composerText,
                 onTextChanged = viewModel::onComposerTextChanged,
-                onSendClick = viewModel::sendComposerMessage,
+                onSendClick = { viewModel.sendComposerMessage() },
+                showSendOptionsMenu = showSendOptionsMenu,
+                onOpenSendOptionsMenu = {
+                    if (uiState.editingMessage == null && uiState.composerText.isNotBlank() && !uiState.isSending) {
+                        showSendOptionsMenu = true
+                    }
+                },
+                onDismissSendOptionsMenu = { showSendOptionsMenu = false },
+                onSendSilent = {
+                    viewModel.sendComposerMessage(disableNotification = true)
+                },
+                onOpenScheduleDialog = {
+                    showScheduleDialog = true
+                },
                 replyTarget = uiState.replyTarget,
                 onCancelReply = viewModel::clearReply,
                 editingMessage = uiState.editingMessage,
@@ -1691,6 +1706,17 @@ fun ChatScreen(
                 }
             } else {
                 null
+            },
+        )
+    }
+
+    // Schedule message dialog (from send button long-press menu)
+    if (showScheduleDialog) {
+        ScheduleSendDialog(
+            onDismiss = { showScheduleDialog = false },
+            onConfirmEpochSec = { epochSec ->
+                showScheduleDialog = false
+                viewModel.sendComposerMessage(scheduleDateEpochSec = epochSec)
             },
         )
     }
@@ -4174,11 +4200,17 @@ private fun CompactMediaCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatComposer(
     text: String,
     onTextChanged: (String) -> Unit,
     onSendClick: () -> Unit,
+    showSendOptionsMenu: Boolean,
+    onOpenSendOptionsMenu: () -> Unit,
+    onDismissSendOptionsMenu: () -> Unit,
+    onSendSilent: () -> Unit,
+    onOpenScheduleDialog: () -> Unit,
     replyTarget: ChatMessage?,
     onCancelReply: () -> Unit,
     editingMessage: ChatMessage?,
@@ -4414,29 +4446,43 @@ private fun ChatComposer(
                             }
                         }
                     } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (canSend) colors.emerald else colors.surfaceHighlight,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canSend, onClick = onSendClick),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (isSending) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color(0xFF031A12),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = if (isEditing) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = if (isEditing) "Save" else "Send",
-                                        tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                        Box {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (canSend) colors.emerald else colors.surfaceHighlight,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        enabled = canSend,
+                                        onClick = onSendClick,
+                                        onLongClick = if (!isEditing) onOpenSendOptionsMenu else null,
+                                    ),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFF031A12),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isEditing) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = if (isEditing) "Save" else "Send (long press for options)",
+                                            tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
+                            }
+                            if (!isEditing) {
+                                SendOptionsMenuAndScheduleDialog(
+                                    expanded = showSendOptionsMenu,
+                                    onDismiss = onDismissSendOptionsMenu,
+                                    onSendSilent = onSendSilent,
+                                    onScheduleClick = onOpenScheduleDialog,
+                                )
                             }
                         }
                     }

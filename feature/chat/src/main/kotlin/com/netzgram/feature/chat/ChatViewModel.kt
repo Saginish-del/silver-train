@@ -639,7 +639,10 @@ class ChatViewModel(
         }
     }
 
-    fun sendComposerMessage() {
+    fun sendComposerMessage(
+        disableNotification: Boolean = false,
+        scheduleDateEpochSec: Int? = null,
+    ) {
         val state = _uiState.value
         val text = state.composerText.trim()
         if (text.isEmpty() || state.isSending) return
@@ -683,9 +686,27 @@ class ChatViewModel(
         }
         clearPersistedDraftAsync()
         viewModelScope.launch {
-            when (val result = messageRepository.sendTextMessage(chatId, text, replyToMessageId = replyToId)) {
+            when (
+                val result = messageRepository.sendTextMessage(
+                    chatId = chatId,
+                    text = text,
+                    replyToMessageId = replyToId,
+                    disableNotification = disableNotification,
+                    scheduleDateEpochSec = scheduleDateEpochSec,
+                )
+            ) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(isSending = false) }
+                    val toast = when {
+                        scheduleDateEpochSec != null && scheduleDateEpochSec > 0 -> "Message scheduled"
+                        disableNotification -> "Sent without sound"
+                        else -> null
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            toastMessage = toast ?: it.toastMessage,
+                        )
+                    }
                 }
                 is AppResult.Error -> {
                     _uiState.update { current ->
