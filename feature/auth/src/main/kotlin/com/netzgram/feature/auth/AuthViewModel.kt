@@ -264,7 +264,7 @@ class AuthViewModel(
         if (digits.length < 7 || digits.length > 15 || !digits.all { it.isDigit() }) {
             _uiState.update {
                 it.copy(
-                    phoneError = "Enter a valid international phone number (e.g. +1 555 010 9988).",
+                    phoneError = "Введите корректный международный номер телефона (например, +7 999 123 45 67).",
                 )
             }
             return
@@ -294,7 +294,7 @@ class AuthViewModel(
                         it.copy(
                             isLoading = false,
                             errorMessage = result.message.ifBlank {
-                                "Could not submit phone number. Please try again."
+                                "Не удалось отправить номер телефона. Попробуйте ещё раз."
                             },
                         )
                     }
@@ -308,8 +308,19 @@ class AuthViewModel(
         val code = _uiState.value.code.trim()
         val expectedLength = waitCode.codeLength.coerceAtLeast(1)
         if (code.length < expectedLength) {
+            val digitsWord = when {
+                expectedLength % 100 in 11..14 -> "цифр"
+                expectedLength % 10 == 1 -> "цифру"
+                expectedLength % 10 in 2..4 -> "цифры"
+                else -> "цифр"
+            }
+            val prompt = if (expectedLength == 1) {
+                "Введите 1 цифру кода подтверждения."
+            } else {
+                "Введите все $expectedLength $digitsWord кода подтверждения."
+            }
             _uiState.update {
-                it.copy(codeError = "Enter all $expectedLength digits of the verification code.")
+                it.copy(codeError = prompt)
             }
             return
         }
@@ -332,7 +343,7 @@ class AuthViewModel(
                         it.copy(
                             isLoading = false,
                             errorMessage = result.message.ifBlank {
-                                "Invalid verification code. Please check and try again."
+                                "Неверный код подтверждения. Проверьте и попробуйте ещё раз."
                             },
                         )
                     }
@@ -372,7 +383,7 @@ class AuthViewModel(
                         it.copy(
                             isResendingCode = false,
                             errorMessage = result.message.ifBlank {
-                                "Could not resend verification code."
+                                "Не удалось отправить код повторно."
                             },
                         )
                     }
@@ -385,7 +396,7 @@ class AuthViewModel(
         val password = _uiState.value.password
         if (password.isBlank()) {
             _uiState.update {
-                it.copy(passwordError = "Enter your Two-Step Verification password.")
+                it.copy(passwordError = "Введите пароль двухэтапной аутентификации.")
             }
             return
         }
@@ -408,7 +419,7 @@ class AuthViewModel(
                         it.copy(
                             isLoading = false,
                             errorMessage = result.message.ifBlank {
-                                "Incorrect password. Please try again."
+                                "Неверный пароль. Попробуйте ещё раз."
                             },
                         )
                     }
@@ -422,7 +433,7 @@ class AuthViewModel(
         val lastName = _uiState.value.lastName.trim()
         if (firstName.isBlank()) {
             _uiState.update {
-                it.copy(firstNameError = "First name is required to create your account.")
+                it.copy(firstNameError = "Введите имя, чтобы создать аккаунт.")
             }
             return
         }
@@ -445,7 +456,7 @@ class AuthViewModel(
                         it.copy(
                             isLoading = false,
                             errorMessage = result.message.ifBlank {
-                                "Registration failed. Please try again."
+                                "Не удалось завершить регистрацию. Попробуйте ещё раз."
                             },
                         )
                     }

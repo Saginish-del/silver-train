@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -79,18 +77,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.netzgram.core.designsystem.NetzAnimatedCounter
 import com.netzgram.core.designsystem.NetzEmptyState
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerListPlaceholder
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.MessageEditRevision
 import com.netzgram.core.model.MessageRepository
 import com.netzgram.core.model.VaultDeletedMessage
 import com.netzgram.core.model.VaultEditedMessage
 import com.netzgram.core.model.toPlainText
 import com.netzgram.core.model.toPreviewText
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -154,7 +157,7 @@ class VaultViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isLoading = !(deletedLoaded && editedLoaded),
-                            errorMessage = throwable.message ?: "Unable to read Deleted Vault.",
+                            errorMessage = throwable.message ?: "Не удалось загрузить удалённые сообщения из Сейфа.",
                         )
                     }
                 }
@@ -181,7 +184,7 @@ class VaultViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isLoading = !(deletedLoaded && editedLoaded),
-                            errorMessage = throwable.message ?: "Unable to read Edit History Vault.",
+                            errorMessage = throwable.message ?: "Не удалось загрузить историю правок из Сейфа.",
                         )
                     }
                 }
@@ -253,71 +256,71 @@ class VaultViewModel(
     }
 
     fun exportSubject(): String = when (_uiState.value.selectedTab) {
-        VaultTab.DELETED -> "Netzgram Vault Export — Deleted Messages"
-        VaultTab.EDITED -> "Netzgram Vault Export — Edited Messages"
+        VaultTab.DELETED -> "Экспорт Сейфа Netzgram — удалённые сообщения"
+        VaultTab.EDITED -> "Экспорт Сейфа Netzgram — изменённые сообщения"
     }
 
     fun buildCurrentTabExportText(): String? {
         val state = _uiState.value
         val activeChatLabel = state.selectedChatId?.let { id ->
             val chat = state.availableChats.firstOrNull { it.chatId == id }
-            "${chat?.chatTitle ?: "Chat #$id"} (ID: $id)"
-        } ?: "All Chats"
+            "${chat?.chatTitle ?: "Чат #$id"} (ID: $id)"
+        } ?: "Все чаты"
 
         val sb = StringBuilder()
         when (state.selectedTab) {
             VaultTab.DELETED -> {
                 val items = state.filteredDeletedMessages
                 if (items.isEmpty()) return null
-                sb.appendLine("Netzgram Anti-Delete & Edit Vault — Deleted Messages")
-                sb.appendLine("Chat Filter: $activeChatLabel")
+                sb.appendLine("Сейф Netzgram — удалённые сообщения")
+                sb.appendLine("Фильтр чата: $activeChatLabel")
                 if (state.searchQuery.isNotBlank()) {
-                    sb.appendLine("Search Query: ${state.searchQuery.trim()}")
+                    sb.appendLine("Поисковый запрос: ${state.searchQuery.trim()}")
                 }
-                sb.appendLine("Total Messages: ${items.size}")
+                sb.appendLine("Всего: ${NetzRussianFormat.formatMessages(items.size)}")
                 sb.appendLine("========================================")
                 items.forEachIndexed { index, item ->
                     val plain = item.message.body.toPlainText().ifBlank { item.message.body.toPreviewText() }
-                    val chatName = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
-                    val sender = item.message.senderName.ifBlank { "User #${item.message.senderId}" }
+                    val chatName = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
+                    val sender = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" }
                     sb.appendLine()
-                    sb.appendLine("[${index + 1}] $chatName (Chat ID: ${item.chatId})")
-                    sb.appendLine("Sender: $sender")
-                    sb.appendLine("Date: ${formatVaultExportTimestamp(item.message.dateEpochSec)}")
-                    sb.appendLine("Status: Deleted")
-                    sb.appendLine("Message:")
-                    sb.appendLine(plain.ifBlank { "(Empty message)" })
+                    sb.appendLine("[${index + 1}] $chatName (ID чата: ${item.chatId})")
+                    sb.appendLine("Отправитель: $sender")
+                    sb.appendLine("Дата: ${formatVaultExportTimestamp(item.message.dateEpochSec)}")
+                    sb.appendLine("Статус: удалено")
+                    sb.appendLine("Сообщение:")
+                    sb.appendLine(plain.ifBlank { "(Пустое сообщение)" })
                     sb.appendLine("----------------------------------------")
                 }
             }
             VaultTab.EDITED -> {
                 val items = state.filteredEditedMessages
                 if (items.isEmpty()) return null
-                sb.appendLine("Netzgram Anti-Delete & Edit Vault — Edited Messages")
-                sb.appendLine("Chat Filter: $activeChatLabel")
+                sb.appendLine("Сейф Netzgram — изменённые сообщения")
+                sb.appendLine("Фильтр чата: $activeChatLabel")
                 if (state.searchQuery.isNotBlank()) {
-                    sb.appendLine("Search Query: ${state.searchQuery.trim()}")
+                    sb.appendLine("Поисковый запрос: ${state.searchQuery.trim()}")
                 }
-                sb.appendLine("Total Messages: ${items.size}")
+                sb.appendLine("Всего: ${NetzRussianFormat.formatMessages(items.size)}")
                 sb.appendLine("========================================")
                 items.forEachIndexed { index, item ->
                     val plain = item.message.body.toPlainText().ifBlank { item.message.body.toPreviewText() }
-                    val chatName = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
-                    val sender = item.message.senderName.ifBlank { "User #${item.message.senderId}" }
+                    val chatName = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
+                    val sender = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" }
                     val chronologicalRevisions = item.revisions.sortedWith(
                         compareBy<MessageEditRevision>({ it.editedAtEpochSec }, { it.id }),
                     )
                     sb.appendLine()
-                    sb.appendLine("[${index + 1}] $chatName (Chat ID: ${item.chatId})")
-                    sb.appendLine("Sender: $sender")
-                    sb.appendLine("Original Date: ${formatVaultExportTimestamp(item.message.dateEpochSec)}")
+                    sb.appendLine("[${index + 1}] $chatName (ID чата: ${item.chatId})")
+                    sb.appendLine("Отправитель: $sender")
+                    sb.appendLine("Дата отправки: ${formatVaultExportTimestamp(item.message.dateEpochSec)}")
                     if (item.message.editDateEpochSec > 0) {
-                        sb.appendLine("Last Edited: ${formatVaultExportTimestamp(item.message.editDateEpochSec)}")
+                        sb.appendLine("Последнее изменение: ${formatVaultExportTimestamp(item.message.editDateEpochSec)}")
                     }
-                    sb.appendLine("Current Text:")
-                    sb.appendLine(plain.ifBlank { "(Empty message)" })
+                    sb.appendLine("Текущий текст:")
+                    sb.appendLine(plain.ifBlank { "(Пустое сообщение)" })
                     if (chronologicalRevisions.isNotEmpty()) {
-                        sb.appendLine("Previous Revisions (${chronologicalRevisions.size}):")
+                        sb.appendLine("История правок (${NetzRussianFormat.formatRevisions(chronologicalRevisions.size)}):")
                         chronologicalRevisions.forEachIndexed { revIndex, rev ->
                             sb.appendLine(
                                 "  #${revIndex + 1} [${formatVaultExportTimestamp(rev.editedAtEpochSec)}]: ${rev.previousText}",
@@ -373,13 +376,13 @@ class VaultViewModel(
     ): List<VaultChatFilter> {
         val chatTitles = LinkedHashMap<Long, String>()
         deleted.forEach { item ->
-            val title = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
+            val title = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
             if (!chatTitles.containsKey(item.chatId) || chatTitles[item.chatId].isNullOrBlank()) {
                 chatTitles[item.chatId] = title
             }
         }
         edited.forEach { item ->
-            val title = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
+            val title = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
             if (!chatTitles.containsKey(item.chatId) || chatTitles[item.chatId].isNullOrBlank()) {
                 chatTitles[item.chatId] = title
             }
@@ -432,7 +435,7 @@ class VaultViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     require(modelClass.isAssignableFrom(VaultViewModel::class.java)) {
-                        "Unknown ViewModel class: ${modelClass.name}"
+                        "Неизвестный класс ViewModel: ${modelClass.name}"
                     }
                     return VaultViewModel(messageRepository = messageRepository) as T
                 }
@@ -476,45 +479,51 @@ fun VaultScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Сейф",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 24.dp, minHeight = 20.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.emerald)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NetzAnimatedCounter(
+                                    count = uiState.totalVaultCount,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = NetzMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = Color(0xFF031A12),
+                                )
+                            }
+                        }
                         Text(
-                            text = "Anti-Delete & Edit Vault",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textPrimary,
+                            text = "удалённые и изменённые сообщения",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 24.dp, minHeight = 20.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.emerald)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (uiState.totalVaultCount > 999) {
-                                    "999+"
-                                } else {
-                                    uiState.totalVaultCount.toString()
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = NetzMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF031A12),
-                                ),
-                                maxLines = 1,
-                            )
-                        }
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.netzPressScale(scale = 0.90f),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = "Назад",
                             tint = colors.textPrimary,
                         )
                     }
@@ -524,7 +533,7 @@ fun VaultScreen(
                         onClick = {
                             val exportText = viewModel.buildCurrentTabExportText()
                             if (exportText.isNullOrBlank()) {
-                                viewModel.showMessage("Nothing to export in this tab")
+                                viewModel.showMessage("На этой вкладке нечего экспортировать")
                             } else {
                                 val shared = shareVaultExport(
                                     context = context,
@@ -532,30 +541,31 @@ fun VaultScreen(
                                     body = exportText,
                                 )
                                 if (!shared) {
-                                    viewModel.showMessage("No app available to share export")
+                                    viewModel.showMessage("Не найдено приложение для отправки экспорта")
                                 }
                             }
                         },
                         enabled = uiState.hasExportableItems,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.netzPressScale(scale = 0.94f, enabled = uiState.hasExportableItems),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
-                            contentDescription = "Export Vault",
+                            contentDescription = "Экспортировать Сейф",
                             tint = if (uiState.hasExportableItems) colors.neonMint else colors.textMuted,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Export",
+                            text = "Экспорт",
                             style = MaterialTheme.typography.labelLarge,
                             color = if (uiState.hasExportableItems) colors.neonMint else colors.textMuted,
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.obsidianBg,
-                    scrolledContainerColor = colors.surface,
+                    containerColor = netzTranslucentBarColor(alpha = 0.92f),
+                    scrolledContainerColor = netzTranslucentBarColor(alpha = 0.96f),
                 ),
             )
         },
@@ -589,10 +599,7 @@ fun VaultScreen(
                     )
                 },
                 divider = {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border,
-                    )
+                    NetzHairlineDivider(color = colors.border)
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -601,7 +608,9 @@ fun VaultScreen(
                     onClick = { viewModel.selectTab(VaultTab.DELETED) },
                     selectedContentColor = colors.textPrimary,
                     unselectedContentColor = colors.textSecondary,
-                    modifier = Modifier.height(46.dp),
+                    modifier = Modifier
+                        .height(46.dp)
+                        .netzPressScale(scale = 0.96f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -614,7 +623,7 @@ fun VaultScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Deleted (${uiState.allDeletedMessages.size})",
+                            text = "Удалённые",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = if (uiState.selectedTab == VaultTab.DELETED) {
                                     FontWeight.SemiBold
@@ -629,6 +638,33 @@ fun VaultScreen(
                             },
                             maxLines = 1,
                         )
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 20.dp, minHeight = 18.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (uiState.selectedTab == VaultTab.DELETED) {
+                                        colors.emerald.copy(alpha = 0.22f)
+                                    } else {
+                                        colors.surfaceElevated
+                                    },
+                                )
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NetzAnimatedCounter(
+                                count = uiState.allDeletedMessages.size,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = NetzMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = if (uiState.selectedTab == VaultTab.DELETED) {
+                                    colors.neonMint
+                                } else {
+                                    colors.textSecondary
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -637,7 +673,9 @@ fun VaultScreen(
                     onClick = { viewModel.selectTab(VaultTab.EDITED) },
                     selectedContentColor = colors.textPrimary,
                     unselectedContentColor = colors.textSecondary,
-                    modifier = Modifier.height(46.dp),
+                    modifier = Modifier
+                        .height(46.dp)
+                        .netzPressScale(scale = 0.96f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -650,7 +688,7 @@ fun VaultScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Edited (${uiState.allEditedMessages.size})",
+                            text = "Изменённые",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = if (uiState.selectedTab == VaultTab.EDITED) {
                                     FontWeight.SemiBold
@@ -665,6 +703,33 @@ fun VaultScreen(
                             },
                             maxLines = 1,
                         )
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 20.dp, minHeight = 18.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (uiState.selectedTab == VaultTab.EDITED) {
+                                        colors.warning.copy(alpha = 0.20f)
+                                    } else {
+                                        colors.surfaceElevated
+                                    },
+                                )
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NetzAnimatedCounter(
+                                count = uiState.allEditedMessages.size,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = NetzMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = if (uiState.selectedTab == VaultTab.EDITED) {
+                                    colors.warning
+                                } else {
+                                    colors.textSecondary
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -674,7 +739,7 @@ fun VaultScreen(
                 onValueChange = viewModel::updateSearchQuery,
                 placeholder = {
                     Text(
-                        text = "Search messages, revisions, chats, senders or IDs…",
+                        text = "Поиск по сообщениям, правкам, чатам, авторам и ID…",
                         color = colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -689,10 +754,13 @@ fun VaultScreen(
                 },
                 trailingIcon = {
                     if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clearSearch) {
+                        IconButton(
+                            onClick = viewModel::clearSearch,
+                            modifier = Modifier.netzPressScale(scale = 0.90f),
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = "Очистить поиск",
                                 tint = colors.textSecondary,
                             )
                         }
@@ -726,7 +794,7 @@ fun VaultScreen(
                             onClick = { viewModel.selectChatFilter(null) },
                             label = {
                                 Text(
-                                    text = "All Chats",
+                                    text = "Все чаты",
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                 )
@@ -743,6 +811,7 @@ fun VaultScreen(
                                 borderColor = colors.border,
                                 selectedBorderColor = colors.emerald,
                             ),
+                            modifier = Modifier.netzPressScale(scale = 0.95f),
                         )
                     }
 
@@ -774,6 +843,7 @@ fun VaultScreen(
                                 borderColor = colors.border,
                                 selectedBorderColor = colors.emerald,
                             ),
+                            modifier = Modifier.netzPressScale(scale = 0.95f),
                         )
                     }
                 }
@@ -791,6 +861,14 @@ fun VaultScreen(
             when (uiState.selectedTab) {
                 VaultTab.DELETED -> {
                     when {
+                        uiState.isLoading && uiState.allDeletedMessages.isEmpty() -> {
+                            NetzShimmerListPlaceholder(
+                                itemCount = 6,
+                                showAvatar = true,
+                                avatarSize = 36.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         !uiState.isLoading && uiState.allDeletedMessages.isEmpty() -> {
                             Box(
                                 modifier = Modifier
@@ -800,8 +878,8 @@ fun VaultScreen(
                             ) {
                                 NetzEmptyState(
                                     icon = Icons.Rounded.Shield,
-                                    title = "No Deleted Messages",
-                                    subtitle = "Remotely deleted messages will appear here safely. Enable the Anti-Delete Vault module in Netz Core to archive deleted messages.",
+                                    title = "Нет удалённых сообщений",
+                                    subtitle = "Здесь будут безопасно сохраняться сообщения, удалённые собеседниками. Включите модуль Сейфа в разделе Netz Core, чтобы архивировать удалённые сообщения.",
                                 )
                             }
                         }
@@ -814,9 +892,9 @@ fun VaultScreen(
                             ) {
                                 NetzEmptyState(
                                     icon = Icons.Rounded.Search,
-                                    title = "No Matching Deleted Messages",
+                                    title = "Удалённые сообщения не найдены",
                                     subtitle = buildNoMatchSubtitle(uiState.searchQuery, uiState.selectedChatId != null),
-                                    actionLabel = "Clear Filters",
+                                    actionLabel = "Сбросить фильтры",
                                     onAction = viewModel::clearFilters,
                                 )
                             }
@@ -835,12 +913,12 @@ fun VaultScreen(
                                         item = item,
                                         onOpenChat = { onOpenChat(item.chatId) },
                                         onCopyChatId = { chatId ->
-                                            copyVaultText(context, "Netzgram Chat ID", chatId.toString())
-                                            viewModel.showMessage("Chat ID copied: $chatId")
+                                            copyVaultText(context, "ID чата Netzgram", chatId.toString())
+                                            viewModel.showMessage("ID чата скопирован: $chatId")
                                         },
                                         onCopyPlainText = { plainText ->
-                                            copyVaultText(context, "Netzgram Message", plainText)
-                                            viewModel.showMessage("Plain text copied")
+                                            copyVaultText(context, "Сообщение Netzgram", plainText)
+                                            viewModel.showMessage("Текст скопирован")
                                         },
                                     )
                                 }
@@ -854,6 +932,14 @@ fun VaultScreen(
                 }
                 VaultTab.EDITED -> {
                     when {
+                        uiState.isLoading && uiState.allEditedMessages.isEmpty() -> {
+                            NetzShimmerListPlaceholder(
+                                itemCount = 6,
+                                showAvatar = true,
+                                avatarSize = 36.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         !uiState.isLoading && uiState.allEditedMessages.isEmpty() -> {
                             Box(
                                 modifier = Modifier
@@ -863,8 +949,8 @@ fun VaultScreen(
                             ) {
                                 NetzEmptyState(
                                     icon = Icons.Rounded.History,
-                                    title = "No Edited Messages",
-                                    subtitle = "Edited messages and their previous revisions will appear here automatically as updates arrive.",
+                                    title = "Нет изменённых сообщений",
+                                    subtitle = "Здесь будут автоматически появляться отредактированные сообщения и история их предыдущих версий.",
                                 )
                             }
                         }
@@ -877,9 +963,9 @@ fun VaultScreen(
                             ) {
                                 NetzEmptyState(
                                     icon = Icons.Rounded.Search,
-                                    title = "No Matching Edited Messages",
+                                    title = "Изменённые сообщения не найдены",
                                     subtitle = buildNoMatchSubtitle(uiState.searchQuery, uiState.selectedChatId != null),
-                                    actionLabel = "Clear Filters",
+                                    actionLabel = "Сбросить фильтры",
                                     onAction = viewModel::clearFilters,
                                 )
                             }
@@ -898,12 +984,12 @@ fun VaultScreen(
                                         item = item,
                                         onOpenChat = { onOpenChat(item.chatId) },
                                         onCopyChatId = { chatId ->
-                                            copyVaultText(context, "Netzgram Chat ID", chatId.toString())
-                                            viewModel.showMessage("Chat ID copied: $chatId")
+                                            copyVaultText(context, "ID чата Netzgram", chatId.toString())
+                                            viewModel.showMessage("ID чата скопирован: $chatId")
                                         },
                                         onCopyPlainText = { plainText ->
-                                            copyVaultText(context, "Netzgram Message", plainText)
-                                            viewModel.showMessage("Plain text copied")
+                                            copyVaultText(context, "Сообщение Netzgram", plainText)
+                                            viewModel.showMessage("Текст скопирован")
                                         },
                                     )
                                 }
@@ -937,11 +1023,12 @@ private fun VaultDeletedCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenChat),
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.28f)),
+        border = BorderStroke(0.8.dp, colors.emerald.copy(alpha = 0.28f)),
     ) {
         Column(
             modifier = Modifier
@@ -952,27 +1039,22 @@ private fun VaultDeletedCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.emeraldSubtle)
-                        .border(1.dp, colors.emerald.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        tint = colors.neonMint,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.DeleteOutline,
+                    tint = colors.neonMint,
+                    containerColor = colors.emeraldSubtle,
+                    borderColor = colors.emerald.copy(alpha = 0.35f),
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    cornerRadius = 11.dp,
+                    contentDescription = "Удалённое сообщение",
+                )
 
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.chatTitle.ifBlank { "Chat #${item.chatId}" },
+                        text = item.chatTitle.ifBlank { "Чат #${item.chatId}" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary,
                         maxLines = 1,
@@ -982,6 +1064,7 @@ private fun VaultDeletedCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
+                            .netzPressScale(scale = 0.94f)
                             .clickable { onCopyChatId(item.chatId) }
                             .padding(vertical = 1.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -995,7 +1078,7 @@ private fun VaultDeletedCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy Chat ID",
+                            contentDescription = "Копировать ID чата",
                             tint = colors.emerald,
                             modifier = Modifier.size(12.dp),
                         )
@@ -1007,10 +1090,10 @@ private fun VaultDeletedCard(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colors.emerald.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, colors.neonMint.copy(alpha = 0.45f)),
+                    border = BorderStroke(0.5.dp, colors.neonMint.copy(alpha = 0.45f)),
                 ) {
                     Text(
-                        text = "deleted",
+                        text = "удалено",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = NetzMonoFontFamily,
                             fontWeight = FontWeight.SemiBold,
@@ -1027,10 +1110,10 @@ private fun VaultDeletedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
             ) {
                 Text(
-                    text = previewText.ifBlank { "Empty message" },
+                    text = previewText.ifBlank { "Пустое сообщение" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1038,11 +1121,11 @@ private fun VaultDeletedCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = colors.border.copy(alpha = 0.7f))
+            NetzHairlineDivider(color = colors.border.copy(alpha = 0.7f))
             Spacer(modifier = Modifier.height(8.dp))
 
             VaultCardFooter(
-                senderName = item.message.senderName.ifBlank { "User #${item.message.senderId}" },
+                senderName = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" },
                 timestamp = formattedDate,
                 onCopyPlain = { onCopyPlainText(plainText) },
                 onOpenChat = onOpenChat,
@@ -1074,11 +1157,12 @@ private fun VaultEditedCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenChat),
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.35f)),
+        border = BorderStroke(0.8.dp, colors.warning.copy(alpha = 0.35f)),
     ) {
         Column(
             modifier = Modifier
@@ -1089,27 +1173,22 @@ private fun VaultEditedCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.warning.copy(alpha = 0.14f))
-                        .border(1.dp, colors.warning.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = null,
-                        tint = colors.warning,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.History,
+                    tint = colors.warning,
+                    containerColor = colors.warning.copy(alpha = 0.14f),
+                    borderColor = colors.warning.copy(alpha = 0.4f),
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    cornerRadius = 11.dp,
+                    contentDescription = "Изменённое сообщение",
+                )
 
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.chatTitle.ifBlank { "Chat #${item.chatId}" },
+                        text = item.chatTitle.ifBlank { "Чат #${item.chatId}" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary,
                         maxLines = 1,
@@ -1119,6 +1198,7 @@ private fun VaultEditedCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
+                            .netzPressScale(scale = 0.94f)
                             .clickable { onCopyChatId(item.chatId) }
                             .padding(vertical = 1.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1132,7 +1212,7 @@ private fun VaultEditedCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy Chat ID",
+                            contentDescription = "Копировать ID чата",
                             tint = colors.emerald,
                             modifier = Modifier.size(12.dp),
                         )
@@ -1144,13 +1224,13 @@ private fun VaultEditedCard(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colors.warning.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                    border = BorderStroke(0.5.dp, colors.warning.copy(alpha = 0.5f)),
                 ) {
                     Text(
                         text = if (chronologicalRevisions.isNotEmpty()) {
-                            "edited · ${chronologicalRevisions.size}"
+                            "изменено · ${chronologicalRevisions.size}"
                         } else {
-                            "edited"
+                            "изменено"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = NetzMonoFontFamily,
@@ -1170,7 +1250,7 @@ private fun VaultEditedCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "CURRENT TEXT",
+                    text = "ТЕКУЩИЙ ТЕКСТ",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = NetzMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
@@ -1179,7 +1259,7 @@ private fun VaultEditedCard(
                 )
                 if (formattedEditDate != null) {
                     Text(
-                        text = "Edited $formattedEditDate",
+                        text = "Изменено $formattedEditDate",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = NetzMonoFontFamily),
                         color = colors.textMuted,
                     )
@@ -1190,10 +1270,10 @@ private fun VaultEditedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.35f)),
+                border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.35f)),
             ) {
                 Text(
-                    text = currentPreviewText.ifBlank { "Empty message" },
+                    text = currentPreviewText.ifBlank { "Пустое сообщение" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1203,7 +1283,7 @@ private fun VaultEditedCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "PREVIOUS REVISIONS (${chronologicalRevisions.size})",
+                text = "ПРЕДЫДУЩИЕ ВЕРСИИ (${NetzRussianFormat.formatRevisions(chronologicalRevisions.size)})",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = NetzMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
@@ -1217,10 +1297,10 @@ private fun VaultEditedCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     color = colors.obsidianBg.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.5.dp, colors.border),
                 ) {
                     Text(
-                        text = "Edited before local revision history was captured.",
+                        text = "Сообщение было изменено до начала локальной записи истории правок.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1242,7 +1322,7 @@ private fun VaultEditedCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                                 color = colors.obsidianBg.copy(alpha = 0.65f),
-                                border = BorderStroke(1.dp, colors.border),
+                                border = BorderStroke(0.5.dp, colors.border),
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1255,7 +1335,7 @@ private fun VaultEditedCard(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "Revision #${idx + 1}",
+                                            text = "Версия #${idx + 1}",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = NetzMonoFontFamily,
                                                 fontWeight = FontWeight.SemiBold,
@@ -1284,11 +1364,11 @@ private fun VaultEditedCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = colors.border.copy(alpha = 0.7f))
+            NetzHairlineDivider(color = colors.border.copy(alpha = 0.7f))
             Spacer(modifier = Modifier.height(8.dp))
 
             VaultCardFooter(
-                senderName = item.message.senderName.ifBlank { "User #${item.message.senderId}" },
+                senderName = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" },
                 timestamp = formattedDate,
                 onCopyPlain = { onCopyPlainText(plainText) },
                 onOpenChat = onOpenChat,
@@ -1352,7 +1432,9 @@ private fun VaultCardFooter(
             TextButton(
                 onClick = onCopyPlain,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp),
+                modifier = Modifier
+                    .height(32.dp)
+                    .netzPressScale(scale = 0.94f),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ContentCopy,
@@ -1362,7 +1444,7 @@ private fun VaultCardFooter(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Copy Plain",
+                    text = "Копировать",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.emerald,
                 )
@@ -1371,10 +1453,12 @@ private fun VaultCardFooter(
             TextButton(
                 onClick = onOpenChat,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp),
+                modifier = Modifier
+                    .height(32.dp)
+                    .netzPressScale(scale = 0.94f),
             ) {
                 Text(
-                    text = "Open Chat",
+                    text = "Открыть чат",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.neonMint,
                 )
@@ -1394,13 +1478,13 @@ private fun buildNoMatchSubtitle(searchQuery: String, hasChatFilter: Boolean): S
     val trimmed = searchQuery.trim()
     return when {
         trimmed.isNotEmpty() && hasChatFilter ->
-            "Nothing matches \"$trimmed\" in the selected chat."
+            "По запросу «$trimmed» ничего не найдено в выбранном чате."
         trimmed.isNotEmpty() ->
-            "Nothing in this tab matches \"$trimmed\"."
+            "На этой вкладке ничего не найдено по запросу «$trimmed»."
         hasChatFilter ->
-            "No archived messages in this tab for the selected chat."
+            "В выбранном чате нет архивированных сообщений на этой вкладке."
         else ->
-            "No messages match your active filters."
+            "Нет сообщений, соответствующих выбранным фильтрам."
     }
 }
 
@@ -1416,7 +1500,7 @@ private fun shareVaultExport(context: Context, subject: String, body: String): B
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, body)
         }
-        val chooser = Intent.createChooser(sendIntent, "Export Netzgram Vault").apply {
+        val chooser = Intent.createChooser(sendIntent, "Экспорт Сейфа Netzgram").apply {
             if (context !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -1431,13 +1515,11 @@ private fun shareVaultExport(context: Context, subject: String, body: String): B
 }
 
 private fun formatVaultTimestamp(epochSec: Int): String {
-    if (epochSec <= 0) return "Unknown date"
-    val formatter = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-    return formatter.format(Date(epochSec.toLong() * 1000L))
+    if (epochSec <= 0) return "Дата неизвестна"
+    return NetzRussianFormat.formatDateTime(epochSec)
 }
 
 private fun formatVaultExportTimestamp(epochSec: Int): String {
-    if (epochSec <= 0) return "Unknown date"
-    val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-    return formatter.format(Date(epochSec.toLong() * 1000L))
+    if (epochSec <= 0) return "Дата неизвестна"
+    return NetzRussianFormat.formatExactDateTime(epochSec)
 }

@@ -1,6 +1,7 @@
 package com.netzgram.feature.chats
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,12 +63,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.netzgram.core.designsystem.NetzAnimatedCounter
+import com.netzgram.core.designsystem.NetzHairlineDivider
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatSummary
@@ -77,9 +86,6 @@ import com.netzgram.core.model.GlobalSearchResult
 import com.netzgram.core.model.NetzCoreFeatureIds
 import com.netzgram.core.model.NetzCoreFeatureState
 import com.netzgram.core.model.toPreviewText
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val CanonicalStealthOrder = listOf(
     NetzCoreFeatureIds.GHOST_READ_MODE,
@@ -140,34 +146,25 @@ fun GhostModeBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.emeraldSubtle)
-                            .border(
-                                width = 1.dp,
-                                color = colors.emerald.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(12.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = colors.neonMint,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    NetzSquircleIcon(
+                        icon = Icons.Rounded.Shield,
+                        tint = colors.neonMint,
+                        containerColor = colors.emeraldSubtle,
+                        borderColor = colors.emerald.copy(alpha = 0.4f),
+                        size = 40.dp,
+                        iconSize = 21.dp,
+                        cornerRadius = 12.dp,
+                        contentDescription = null,
+                    )
                     Column {
                         Text(
-                            text = "Ghost Mode",
+                            text = "Режим призрака",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Netz Core stealth & privacy shields",
+                            text = "Щиты скрытности и приватности Netz Core",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )
@@ -176,6 +173,7 @@ fun GhostModeBottomSheet(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
+                        .netzPressScale(scale = 0.90f)
                         .clip(CircleShape)
                         .background(colors.surfaceElevated)
                         .clickable(onClick = onDismiss),
@@ -183,7 +181,7 @@ fun GhostModeBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -216,11 +214,23 @@ private fun StealthSummaryBanner(
     val isAnyActive = enabledCount > 0
     val bgColor by animateColorAsState(
         targetValue = if (isAnyActive) colors.emeraldSubtle else colors.surfaceElevated,
+        animationSpec = NetzMotion.smoothSpring(),
         label = "stealth_banner_bg",
     )
     val borderColor by animateColorAsState(
         targetValue = if (isAnyActive) colors.emerald.copy(alpha = 0.45f) else colors.border,
+        animationSpec = NetzMotion.smoothSpring(),
         label = "stealth_banner_border",
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (isAnyActive) 1.15f else 0.85f,
+        animationSpec = NetzMotion.BouncyFloatSpec,
+        label = "stealth_dot_scale",
+    )
+    val dotAlpha by animateFloatAsState(
+        targetValue = if (isAnyActive) 1f else 0.55f,
+        animationSpec = NetzMotion.SnappyFloatSpec,
+        label = "stealth_dot_alpha",
     )
 
     Surface(
@@ -237,37 +247,46 @@ private fun StealthSummaryBanner(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
+                        .graphicsLayer {
+                            scaleX = dotScale
+                            scaleY = dotScale
+                            alpha = dotAlpha
+                        }
                         .clip(CircleShape)
                         .background(if (isAnyActive) colors.neonMint else colors.textMuted),
                 )
                 Text(
                     text = when {
-                        totalCount == 0 -> "No stealth modules available"
-                        enabledCount == 0 -> "All stealth shields are off"
-                        enabledCount == totalCount -> "Maximum stealth active"
-                        else -> "Stealth mode partially active"
+                        totalCount == 0 -> "Нет доступных модулей скрытности"
+                        enabledCount == 0 -> "Все щиты скрытности выключены"
+                        enabledCount == totalCount -> "Максимальная скрытность: ${NetzRussianFormat.formatShields(enabledCount)}"
+                        else -> "Активно: ${NetzRussianFormat.formatShields(enabledCount)}"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isAnyActive) colors.textPrimary else colors.textSecondary,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (totalCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = if (isAnyActive) colors.emerald.copy(alpha = 0.22f) else colors.surfaceHighlight,
                 ) {
-                    Text(
-                        text = "$enabledCount/$totalCount ON",
-                        style = MaterialTheme.typography.labelSmall,
+                    NetzAnimatedCounter(
+                        count = enabledCount,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = if (isAnyActive) colors.neonMint else colors.textMuted,
-                        fontWeight = FontWeight.SemiBold,
+                        formatter = { value -> "$value/$totalCount ВКЛ" },
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -282,6 +301,7 @@ private fun GhostFeatureRow(
     onToggle: (Boolean) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val hapticFeedback = LocalHapticFeedback.current
     val descriptor = state.descriptor
     val isEnabled = state.enabled && descriptor.isAvailable
 
@@ -290,33 +310,61 @@ private fun GhostFeatureRow(
             NetzCoreFeatureIds.GHOST_READ_MODE -> Icons.Rounded.VisibilityOff
             NetzCoreFeatureIds.SILENT_TYPING -> Icons.Rounded.KeyboardHide
             NetzCoreFeatureIds.GHOST_ONLINE -> Icons.Rounded.WifiOff
-            NetzCoreFeatureIds.HIDE_VIEW_COUNTS -> Icons.Rounded.RemoveRedEyeOffFallback()
+            NetzCoreFeatureIds.HIDE_VIEW_COUNTS -> Icons.Rounded.VisibilityOff
             NetzCoreFeatureIds.ANTI_DELETE_VAULT -> Icons.Rounded.RestoreFromTrash
             else -> Icons.Rounded.Shield
         }
     }
     val displayTitle = remember(descriptor.id, descriptor.title) {
         when (descriptor.id) {
-            NetzCoreFeatureIds.GHOST_READ_MODE -> "Ghost Read"
-            NetzCoreFeatureIds.SILENT_TYPING -> "Silent Typing"
-            NetzCoreFeatureIds.GHOST_ONLINE -> "Freeze Online"
-            NetzCoreFeatureIds.HIDE_VIEW_COUNTS -> "Hide View Counts"
-            NetzCoreFeatureIds.ANTI_DELETE_VAULT -> "Anti-Delete Vault"
+            NetzCoreFeatureIds.GHOST_READ_MODE -> "Невидимка при чтении"
+            NetzCoreFeatureIds.SILENT_TYPING -> "Скрытый набор"
+            NetzCoreFeatureIds.GHOST_ONLINE -> "Заморозить «в сети»"
+            NetzCoreFeatureIds.HIDE_VIEW_COUNTS -> "Скрыть просмотры"
+            NetzCoreFeatureIds.ANTI_DELETE_VAULT -> "Сейф анти-удаления"
             else -> descriptor.title
         }
+    }
+
+    val rowBackground by animateColorAsState(
+        targetValue = if (isEnabled) colors.surfaceHighlight else colors.surfaceElevated,
+        animationSpec = NetzMotion.smoothSpring(),
+        label = "ghost_row_bg",
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = if (isEnabled) colors.emerald.copy(alpha = 0.35f) else colors.border.copy(alpha = 0.7f),
+        animationSpec = NetzMotion.smoothSpring(),
+        label = "ghost_row_border",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isEnabled) 1.04f else 0.96f,
+        animationSpec = NetzMotion.BouncyFloatSpec,
+        label = "ghost_icon_scale",
+    )
+    val iconAlpha by animateFloatAsState(
+        targetValue = when {
+            !descriptor.isAvailable -> 0.45f
+            isEnabled -> 1f
+            else -> 0.85f
+        },
+        animationSpec = NetzMotion.SnappyFloatSpec,
+        label = "ghost_icon_alpha",
+    )
+
+    val handleToggle: (Boolean) -> Unit = { enabled ->
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onToggle(enabled)
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f, haptic = false, enabled = descriptor.isAvailable)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = descriptor.isAvailable) { onToggle(!state.enabled) },
+            .clickable(enabled = descriptor.isAvailable) { handleToggle(!state.enabled) },
         shape = RoundedCornerShape(14.dp),
-        color = if (isEnabled) colors.surfaceHighlight else colors.surfaceElevated,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isEnabled) colors.emerald.copy(alpha = 0.35f) else colors.border.copy(alpha = 0.7f),
-        ),
+        color = rowBackground,
+        border = BorderStroke(width = 1.dp, color = rowBorder),
     ) {
         Row(
             modifier = Modifier
@@ -325,26 +373,25 @@ private fun GhostFeatureRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (isEnabled) colors.emeraldSubtle else colors.surface,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = when {
-                        !descriptor.isAvailable -> colors.textMuted
-                        isEnabled -> colors.neonMint
-                        else -> colors.textSecondary
-                    },
-                    modifier = Modifier.size(19.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = icon,
+                tint = when {
+                    !descriptor.isAvailable -> colors.textMuted
+                    isEnabled -> colors.neonMint
+                    else -> colors.textSecondary
+                },
+                containerColor = if (isEnabled) colors.emeraldSubtle else colors.surface,
+                borderColor = if (isEnabled) colors.emerald.copy(alpha = 0.32f) else colors.border.copy(alpha = 0.6f),
+                size = 36.dp,
+                iconSize = 19.dp,
+                cornerRadius = 10.dp,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    alpha = iconAlpha
+                },
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -388,7 +435,7 @@ private fun GhostFeatureRow(
 
             Switch(
                 checked = state.enabled,
-                onCheckedChange = onToggle,
+                onCheckedChange = handleToggle,
                 enabled = descriptor.isAvailable,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color(0xFF031A12),
@@ -405,9 +452,6 @@ private fun GhostFeatureRow(
     }
 }
 
-@Suppress("FunctionName")
-private fun Icons.Rounded.RemoveRedEyeOffFallback(): ImageVector = Icons.Rounded.VisibilityOff
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlobalSearchResultsSection(
@@ -420,9 +464,8 @@ fun GlobalSearchResultsSection(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val hasAnyResults = result.localChats.isNotEmpty() ||
-        result.publicChats.isNotEmpty() ||
-        result.messages.isNotEmpty()
+    val totalChatsCount = result.localChats.size + result.publicChats.size
+    val hasAnyResults = totalChatsCount > 0 || result.messages.isNotEmpty()
 
     LazyColumn(
         modifier = modifier
@@ -434,12 +477,13 @@ fun GlobalSearchResultsSection(
         if (recentQueries.isNotEmpty()) {
             item(key = "header_recent", contentType = "section_header") {
                 SearchSectionHeader(
-                    title = "Recent Searches",
+                    title = "Недавние запросы",
                     icon = Icons.Rounded.History,
                     trailingAction = {
                         TextButton(
                             onClick = onClearRecent,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.netzPressScale(scale = 0.94f),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteSweep,
@@ -449,7 +493,7 @@ fun GlobalSearchResultsSection(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Clear",
+                                text = "Очистить",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textSecondary,
                             )
@@ -469,6 +513,7 @@ fun GlobalSearchResultsSection(
                     recentQueries.forEach { query ->
                         Surface(
                             modifier = Modifier
+                                .netzPressScale(scale = 0.95f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onRecentQueryClick(query) },
                             shape = RoundedCornerShape(10.dp),
@@ -503,7 +548,7 @@ fun GlobalSearchResultsSection(
         if (result.localChats.isNotEmpty()) {
             item(key = "header_local_chats", contentType = "section_header") {
                 SearchSectionHeader(
-                    title = "Local Chats",
+                    title = "Мои чаты",
                     count = result.localChats.size,
                     icon = Icons.Rounded.ChatBubbleOutline,
                 )
@@ -519,9 +564,8 @@ fun GlobalSearchResultsSection(
                     isPublicResult = false,
                     onClick = { onChatClick(chat) },
                 )
-                HorizontalDivider(
+                NetzHairlineDivider(
                     modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                    thickness = 0.5.dp,
                     color = colors.border.copy(alpha = 0.5f),
                 )
             }
@@ -530,7 +574,7 @@ fun GlobalSearchResultsSection(
         if (result.publicChats.isNotEmpty()) {
             item(key = "header_public_chats", contentType = "section_header") {
                 SearchSectionHeader(
-                    title = "Public @usernames & Channels",
+                    title = "Глобальный поиск (каналы и @имена)",
                     count = result.publicChats.size,
                     icon = Icons.Rounded.Public,
                 )
@@ -546,9 +590,8 @@ fun GlobalSearchResultsSection(
                     isPublicResult = true,
                     onClick = { onChatClick(chat) },
                 )
-                HorizontalDivider(
+                NetzHairlineDivider(
                     modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                    thickness = 0.5.dp,
                     color = colors.border.copy(alpha = 0.5f),
                 )
             }
@@ -557,7 +600,7 @@ fun GlobalSearchResultsSection(
         if (result.messages.isNotEmpty()) {
             item(key = "header_messages", contentType = "section_header") {
                 SearchSectionHeader(
-                    title = "Messages",
+                    title = "Сообщения",
                     count = result.messages.size,
                     icon = Icons.Rounded.ChatBubbleOutline,
                 )
@@ -572,10 +615,31 @@ fun GlobalSearchResultsSection(
                     message = message,
                     onClick = { onMessageClick(message) },
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-                    thickness = 0.5.dp,
+                NetzHairlineDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     color = colors.border.copy(alpha = 0.5f),
+                )
+            }
+        }
+
+        if (hasAnyResults) {
+            item(key = "search_summary_footer", contentType = "search_summary") {
+                val summaryParts = buildList {
+                    if (totalChatsCount > 0) {
+                        add(NetzRussianFormat.formatChats(totalChatsCount))
+                    }
+                    if (result.messages.isNotEmpty()) {
+                        add(NetzRussianFormat.formatMessages(result.messages.size))
+                    }
+                }
+                Text(
+                    text = "Найдено: ${summaryParts.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
             }
         }
@@ -605,15 +669,16 @@ fun GlobalSearchResultsSection(
                         )
                     }
                     Text(
-                        text = "No results found",
+                        text = "Ничего не найдено",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "Try searching by name, @username, or message text across all chats.",
+                        text = "Попробуйте поиск по имени, @имени или тексту сообщений во всех чатах.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -637,6 +702,7 @@ private fun SearchSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -647,20 +713,23 @@ private fun SearchSectionHeader(
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = title.uppercase(Locale.getDefault()),
+                text = title.uppercase(NetzRussianFormat.LOCALE_RU),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textSecondary,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.6.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (count != null && count > 0) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = colors.surfaceHighlight,
                 ) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                    NetzAnimatedCounter(
+                        count = count,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.neonMint,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                     )
@@ -690,21 +759,22 @@ private fun SearchChatRow(
     val subtitle = when {
         chat.lastMessagePreview.isNotBlank() -> chat.lastMessagePreview
         isPublicResult -> when (chat.kind) {
-            ChatKind.CHANNEL -> "Public channel"
-            ChatKind.SUPERGROUP, ChatKind.BASIC_GROUP -> "Public group"
-            else -> if (chat.isBot) "Bot" else "Telegram user"
+            ChatKind.CHANNEL -> "Публичный канал"
+            ChatKind.SUPERGROUP, ChatKind.BASIC_GROUP -> "Публичная группа"
+            else -> if (chat.isBot) "Бот" else "Пользователь Telegram"
         }
         else -> when (chat.kind) {
-            ChatKind.CHANNEL -> "Channel"
-            ChatKind.SUPERGROUP, ChatKind.BASIC_GROUP -> "Group"
-            ChatKind.SECRET -> "Secret chat"
-            else -> if (chat.isBot) "Bot" else "Private chat"
+            ChatKind.CHANNEL -> "Канал"
+            ChatKind.SUPERGROUP, ChatKind.BASIC_GROUP -> "Группа"
+            ChatKind.SECRET -> "Секретный чат"
+            else -> if (chat.isBot) "Бот" else "Личный чат"
         }
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -758,7 +828,7 @@ private fun SearchChatRow(
                 if (chat.isPinned) {
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
-                        contentDescription = "Pinned",
+                        contentDescription = "Закреплён",
                         tint = colors.emerald,
                         modifier = Modifier.size(13.dp),
                     )
@@ -766,7 +836,7 @@ private fun SearchChatRow(
                 if (chat.isMuted) {
                     Icon(
                         imageVector = Icons.Rounded.VolumeOff,
-                        contentDescription = "Muted",
+                        contentDescription = "Без звука",
                         tint = colors.textMuted,
                         modifier = Modifier.size(13.dp),
                     )
@@ -787,7 +857,7 @@ private fun SearchChatRow(
         ) {
             if (chat.lastMessageDateEpochSec > 0) {
                 Text(
-                    text = formatSearchTimestamp(chat.lastMessageDateEpochSec),
+                    text = NetzRussianFormat.formatChatListTimestamp(chat.lastMessageDateEpochSec),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
@@ -797,13 +867,22 @@ private fun SearchChatRow(
                     shape = CircleShape,
                     color = if (chat.isMuted) colors.surfaceHighlight else colors.emerald,
                 ) {
-                    Text(
-                        text = if (chat.unreadCount > 0) chat.unreadCount.toString() else " ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (chat.isMuted) colors.textPrimary else Color(0xFF031A12),
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
+                    if (chat.unreadCount > 0) {
+                        NetzAnimatedCounter(
+                            count = chat.unreadCount,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (chat.isMuted) colors.textPrimary else Color(0xFF031A12),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    } else {
+                        Text(
+                            text = " ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (chat.isMuted) colors.textPrimary else Color(0xFF031A12),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }
@@ -816,12 +895,13 @@ private fun SearchMessageRow(
     onClick: () -> Unit,
 ) {
     val colors = NetzTheme.colors
-    val sender = message.senderName.orEmpty().ifBlank { "Message" }
-    val previewText = message.body.toPreviewText().ifBlank { "[Media message]" }
+    val sender = message.senderName.orEmpty().ifBlank { "Сообщение" }
+    val previewText = message.body.toPreviewText().ifBlank { "Медиасообщение" }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f)
             .clickable(onClick = onClick),
         color = Color.Transparent,
     ) {
@@ -848,7 +928,7 @@ private fun SearchMessageRow(
                 if (message.dateEpochSec > 0) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = formatSearchTimestamp(message.dateEpochSec),
+                        text = NetzRussianFormat.formatShortDate(message.dateEpochSec),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                     )
@@ -863,10 +943,4 @@ private fun SearchMessageRow(
             )
         }
     }
-}
-
-private fun formatSearchTimestamp(epochSec: Int): String {
-    val date = Date(epochSec.toLong() * 1000L)
-    val formatter = SimpleDateFormat("MMM d", Locale.getDefault())
-    return formatter.format(date)
 }

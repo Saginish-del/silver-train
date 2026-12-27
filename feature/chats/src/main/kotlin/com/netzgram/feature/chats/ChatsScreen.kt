@@ -1,6 +1,7 @@
 package com.netzgram.feature.chats
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -97,14 +98,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -120,15 +123,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netzgram.core.designsystem.NetzAnimatedCounter
 import com.netzgram.core.designsystem.NetzAvatar
 import com.netzgram.core.designsystem.NetzChatListShimmer
 import com.netzgram.core.designsystem.NetzConnectionBanner
 import com.netzgram.core.designsystem.NetzEmptyState
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzLogoMark
+import com.netzgram.core.designsystem.NetzMotion
 import com.netzgram.core.designsystem.NetzPrimaryButton
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.NetzTypingDots
 import com.netzgram.core.designsystem.NetzUnreadBadge
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.ChatDensity
 import com.netzgram.core.model.ChatFilter
 import com.netzgram.core.model.ChatKind
@@ -294,7 +305,7 @@ fun ChatsScreen(
                                     )
                                 }
                                 NetzEmptyState(
-                                    icon = if (uiState.isViewingArchive) Icons.Rounded.Archive else Icons.Rounded.Forum,
+                                    icon = emptySpec.icon,
                                     title = emptySpec.title,
                                     subtitle = emptySpec.subtitle,
                                     actionLabel = emptySpec.actionLabel,
@@ -377,6 +388,7 @@ fun ChatsScreen(
 }
 
 private data class EmptyStateSpec(
+    val icon: ImageVector,
     val title: String,
     val subtitle: String,
     val actionLabel: String,
@@ -388,47 +400,55 @@ private fun resolveEmptyStateSpec(
 ): EmptyStateSpec {
     if (isViewingArchive) {
         return EmptyStateSpec(
-            title = "No archived chats",
-            subtitle = "Chats you archive in Telegram will appear here.",
-            actionLabel = "Back to chats",
+            icon = Icons.Rounded.Archive,
+            title = "Архив пуст",
+            subtitle = "Скрытые чаты Telegram появятся в этом разделе.",
+            actionLabel = "К чатам",
         )
     }
     return when (selectedTab) {
         is ChatTab.TelegramFolder -> EmptyStateSpec(
-            title = "No chats in ${selectedTab.label}",
-            subtitle = "Pull down to sync this folder or switch back to All chats.",
-            actionLabel = "Show all",
+            icon = Icons.Rounded.Folder,
+            title = "В папке «${selectedTab.label}» пусто",
+            subtitle = "Потяните вниз для синхронизации или вернитесь ко всем чатам.",
+            actionLabel = "Показать все",
         )
         is ChatTab.BuiltIn -> when (selectedTab.filter) {
             ChatFilter.ALL -> EmptyStateSpec(
-                title = "No chats yet",
-                subtitle = "Start a conversation or pull down to sync your Telegram chats.",
-                actionLabel = "Refresh",
+                icon = Icons.Rounded.Forum,
+                title = "Чатов пока нет",
+                subtitle = "Начните переписку или потяните вниз, чтобы загрузить чаты Telegram.",
+                actionLabel = "Обновить",
             )
             ChatFilter.PRIVATE -> EmptyStateSpec(
-                title = "No private chats",
-                subtitle = "Direct messages will appear here.",
-                actionLabel = "Show all",
+                icon = Icons.Rounded.Forum,
+                title = "Нет личных чатов",
+                subtitle = "Здесь появятся ваши личные переписки и секретные чаты.",
+                actionLabel = "Показать все",
             )
             ChatFilter.GROUPS -> EmptyStateSpec(
-                title = "No groups yet",
-                subtitle = "Group chats and supergroups will appear here.",
-                actionLabel = "Show all",
+                icon = Icons.Rounded.Group,
+                title = "Групп пока нет",
+                subtitle = "Здесь отображаются групповые чаты и супергруппы.",
+                actionLabel = "Показать все",
             )
             ChatFilter.CHANNELS -> EmptyStateSpec(
-                title = "No channels yet",
-                subtitle = "Broadcast channels you follow will appear here.",
-                actionLabel = "Show all",
+                icon = Icons.Rounded.Campaign,
+                title = "Каналов пока нет",
+                subtitle = "Здесь появятся каналы, на которые вы подписаны.",
+                actionLabel = "Показать все",
             )
             ChatFilter.BOTS -> EmptyStateSpec(
-                title = "No bot chats",
-                subtitle = "Conversations with bots will appear here.",
-                actionLabel = "Show all",
+                icon = Icons.Rounded.Forum,
+                title = "Нет чатов с ботами",
+                subtitle = "Диалоги с ботами Telegram появятся в этой вкладке.",
+                actionLabel = "Показать все",
             )
             ChatFilter.UNREAD -> EmptyStateSpec(
-                title = "All caught up",
-                subtitle = "You have no unread messages right now.",
-                actionLabel = "Show all",
+                icon = Icons.Rounded.DoneAll,
+                title = "Всё прочитано",
+                subtitle = "Новых непрочитанных сообщений сейчас нет.",
+                actionLabel = "Показать все",
             )
         }
     }
@@ -460,7 +480,7 @@ private fun ChatsTopBar(
     }
 
     Surface(
-        color = colors.obsidianBg,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         AnimatedContent(
@@ -473,84 +493,92 @@ private fun ChatsTopBar(
                     LaunchedEffect(Unit) {
                         focusRequester.requestFocus()
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onSearchCancel) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Close search",
-                                tint = colors.textPrimary,
-                            )
-                        }
-
-                        Surface(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceElevated,
-                            border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            IconButton(
+                                onClick = onSearchCancel,
+                                modifier = Modifier.netzPressScale(scale = 0.92f),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = colors.emerald,
-                                    modifier = Modifier.size(18.dp),
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Закрыть поиск",
+                                    tint = colors.textPrimary,
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Search chats & global…",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.5f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = colors.emerald,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = "Поиск и глобальный поиск…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = onSearchQueryChange,
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = colors.textPrimary,
+                                            ),
+                                            cursorBrush = SolidColor(colors.neonMint),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(onSearch = {}),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequester),
                                         )
                                     }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = onSearchQueryChange,
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = colors.textPrimary,
-                                        ),
-                                        cursorBrush = SolidColor(colors.neonMint),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                        keyboardActions = KeyboardActions(onSearch = {}),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequester),
-                                    )
-                                }
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { onSearchQueryChange("") },
-                                        modifier = Modifier.size(28.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Clear search",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { onSearchQueryChange("") },
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .netzPressScale(scale = 0.9f),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Очистить поиск",
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        NetzHairlineDivider()
                     }
                 }
 
@@ -563,32 +591,27 @@ private fun ChatsTopBar(
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = onExitArchive) {
+                            IconButton(
+                                onClick = onExitArchive,
+                                modifier = Modifier.netzPressScale(scale = 0.92f),
+                            ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back to main chats",
+                                    contentDescription = "К списку чатов",
                                     tint = colors.textPrimary,
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.emeraldSubtle)
-                                    .border(1.dp, colors.emerald.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Archive,
-                                    contentDescription = null,
-                                    tint = colors.neonMint,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            NetzSquircleIcon(
+                                icon = Icons.Rounded.Archive,
+                                tint = colors.neonMint,
+                                size = 34.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 10.dp,
+                            )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Archived Chats",
+                                    text = "Архив",
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
                                     ),
@@ -597,7 +620,7 @@ private fun ChatsTopBar(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "$archivedChatsCount archived ${if (archivedChatsCount == 1) "chat" else "chats"}",
+                                    text = NetzRussianFormat.formatChats(archivedChatsCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.emerald,
                                     maxLines = 1,
@@ -607,21 +630,19 @@ private fun ChatsTopBar(
                                 onClick = onSearchClick,
                                 modifier = Modifier
                                     .size(40.dp)
+                                    .netzPressScale(scale = 0.92f)
                                     .clip(CircleShape)
                                     .background(colors.surfaceElevated),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search chats",
+                                    contentDescription = "Поиск чатов",
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = colors.border,
-                        )
+                        NetzHairlineDivider()
                     }
                 }
 
@@ -644,63 +665,23 @@ private fun ChatsTopBar(
                             modifier = Modifier.weight(1f),
                         )
                         if (showGhostButton) {
-                            val isGhostActive = activeGhostShieldsCount > 0
-                            Box {
-                                IconButton(
-                                    onClick = onGhostClick,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isGhostActive) colors.emeraldSubtle else colors.surfaceElevated,
-                                        )
-                                        .then(
-                                            if (isGhostActive) {
-                                                Modifier.border(
-                                                    width = 1.dp,
-                                                    color = colors.emerald.copy(alpha = 0.55f),
-                                                    shape = CircleShape,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Shield,
-                                        contentDescription = if (isGhostActive) {
-                                            "Ghost Mode ($activeGhostShieldsCount active)"
-                                        } else {
-                                            "Ghost Mode"
-                                        },
-                                        tint = if (isGhostActive) colors.neonMint else colors.textSecondary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                if (isGhostActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.neonMint)
-                                            .border(1.dp, colors.obsidianBg, CircleShape),
-                                    )
-                                }
-                            }
+                            GhostModeHeaderPill(
+                                activeShieldsCount = activeGhostShieldsCount,
+                                onClick = onGhostClick,
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
                                 .size(40.dp)
+                                .netzPressScale(scale = 0.92f)
                                 .clip(CircleShape)
                                 .background(colors.surfaceElevated),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search chats",
+                                contentDescription = "Поиск чатов",
                                 tint = colors.textPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -708,6 +689,7 @@ private fun ChatsTopBar(
                         Spacer(modifier = Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
+                                .netzPressScale(scale = 0.92f)
                                 .clip(CircleShape)
                                 .clickable(onClick = onSettingsClick),
                         ) {
@@ -727,6 +709,102 @@ private fun ChatsTopBar(
 }
 
 @Composable
+private fun GhostModeHeaderPill(
+    activeShieldsCount: Int,
+    onClick: () -> Unit,
+) {
+    val colors = NetzTheme.colors
+    val isActive = activeShieldsCount > 0
+    val pulseTransition = rememberInfiniteTransition(label = "ghost_pill_pulse")
+    val glowPulse by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ghost_glow_alpha",
+    )
+    val dotScale by pulseTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ghost_dot_scale",
+    )
+
+    if (isActive) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(999.dp),
+            color = colors.emeraldSubtle,
+            border = BorderStroke(
+                width = 1.dp,
+                color = colors.neonMint.copy(alpha = 0.35f + glowPulse * 0.45f),
+            ),
+            modifier = Modifier
+                .height(38.dp)
+                .netzPressScale(scale = 0.94f),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                                alpha = (1.1f - glowPulse * 0.55f).coerceIn(0.2f, 0.7f)
+                            }
+                            .clip(CircleShape)
+                            .background(colors.neonMint),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(colors.neonMint),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = "Режим призрака (${NetzRussianFormat.formatShields(activeShieldsCount)})",
+                    tint = colors.neonMint,
+                    modifier = Modifier.size(16.dp),
+                )
+                NetzAnimatedCounter(
+                    count = activeShieldsCount,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.neonMint,
+                )
+            }
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(40.dp)
+                .netzPressScale(scale = 0.92f)
+                .clip(CircleShape)
+                .background(colors.surfaceElevated),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = "Режим призрака",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun ChatFolderTabs(
     tabs: List<ChatTabItem>,
@@ -741,7 +819,7 @@ private fun ChatFolderTabs(
 
     PrimaryScrollableTabRow(
         selectedTabIndex = selectedIndex,
-        containerColor = colors.obsidianBg,
+        containerColor = netzTranslucentBarColor(alpha = 0.92f),
         contentColor = colors.emerald,
         edgePadding = 8.dp,
         indicator = {
@@ -755,10 +833,7 @@ private fun ChatFolderTabs(
             )
         },
         divider = {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = colors.border,
-            )
+            NetzHairlineDivider()
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -766,13 +841,30 @@ private fun ChatFolderTabs(
             val isSelected = tabItem.tab.stableKey == selectedTab.stableKey
             val unreadCount = tabItem.unreadCount
             val isTelegramFolder = tabItem.tab is ChatTab.TelegramFolder
+            val labelColor by animateColorAsState(
+                targetValue = if (isSelected) colors.textPrimary else colors.textSecondary,
+                animationSpec = NetzMotion.snappySpring(),
+                label = "tab_label_color",
+            )
+            val badgeContainer by animateColorAsState(
+                targetValue = if (isSelected) colors.emerald else colors.surfaceHighlight,
+                animationSpec = NetzMotion.snappySpring(),
+                label = "tab_badge_bg",
+            )
+            val badgeTextColor by animateColorAsState(
+                targetValue = if (isSelected) Color(0xFF031A12) else colors.emerald,
+                animationSpec = NetzMotion.snappySpring(),
+                label = "tab_badge_fg",
+            )
 
             Tab(
                 selected = isSelected,
                 onClick = { onTabSelected(tabItem.tab) },
                 selectedContentColor = colors.textPrimary,
                 unselectedContentColor = colors.textSecondary,
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier
+                    .height(44.dp)
+                    .netzPressScale(scale = 0.95f),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -792,24 +884,24 @@ private fun ChatFolderTabs(
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
-                        color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                        color = labelColor,
                         maxLines = 1,
                     )
                     if (unreadCount > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) colors.emerald else colors.surfaceHighlight)
+                                .background(badgeContainer)
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                            NetzAnimatedCounter(
+                                count = unreadCount,
+                                maxDisplay = 99,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color(0xFF031A12) else colors.emerald,
                                 ),
-                                maxLines = 1,
+                                color = badgeTextColor,
                             )
                         }
                     }
@@ -831,10 +923,11 @@ private fun ArchivedChatsBannerRow(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.35f)),
+        border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .netzPressScale(scale = 0.98f),
     ) {
         Row(
             modifier = Modifier
@@ -842,27 +935,20 @@ private fun ArchivedChatsBannerRow(
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.emeraldSubtle)
-                    .border(1.dp, colors.emerald.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Archive,
-                    contentDescription = "Archived Chats",
-                    tint = colors.neonMint,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = Icons.Rounded.Archive,
+                tint = colors.neonMint,
+                size = 44.dp,
+                iconSize = 22.dp,
+                cornerRadius = 14.dp,
+                contentDescription = "Архив",
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Archived Chats ($archivedCount)",
+                    text = "Архив ($archivedCount)",
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
                     ),
@@ -970,10 +1056,8 @@ private fun ChatsListContent(
                 onTogglePin = onTogglePin,
                 onToggleMute = onToggleMute,
             )
-            HorizontalDivider(
+            NetzHairlineDivider(
                 modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                thickness = 0.5.dp,
-                color = colors.border.copy(alpha = 0.55f),
             )
         }
 
@@ -1042,14 +1126,14 @@ private fun SearchResultsContent(
                 ) {
                     NetzEmptyState(
                         icon = Icons.Rounded.Search,
-                        title = "Search Netzgram",
-                        subtitle = "Find chats, groups, channels, public @usernames, and messages instantly.",
+                        title = "Глобальный поиск",
+                        subtitle = "Находите чаты, группы, каналы, публичные @имена и сообщения.",
                     )
                 }
             }
 
             !hasResults && trimmedQuery.isNotEmpty() && uiState.isSearching -> {
-                Box(modifier = Modifier.fillMaxSize())
+                NetzChatListShimmer(itemCount = 6)
             }
 
             !hasResults && trimmedQuery.isNotEmpty() && !uiState.isSearching -> {
@@ -1059,8 +1143,8 @@ private fun SearchResultsContent(
                 ) {
                     NetzEmptyState(
                         icon = Icons.Rounded.SearchOff,
-                        title = "No results for \"$trimmedQuery\"",
-                        subtitle = "Check the spelling or try searching by username or message text.",
+                        title = "Ничего не найдено по запросу «$trimmedQuery»",
+                        subtitle = "Проверьте написание или попробуйте поиск по @имени или тексту сообщения.",
                     )
                 }
             }
@@ -1090,6 +1174,7 @@ private fun SwipeableChatRowItem(
     onToggleMute: (ChatSummary) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
     val latestChat by rememberUpdatedState(item.chat)
     val latestOnTogglePin by rememberUpdatedState(onTogglePin)
     val latestOnToggleMute by rememberUpdatedState(onToggleMute)
@@ -1099,10 +1184,12 @@ private fun SwipeableChatRowItem(
         confirmValueChange = { targetValue ->
             when (targetValue) {
                 SwipeToDismissBoxValue.StartToEnd -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     latestOnTogglePin(latestChat)
                     false
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     latestOnToggleMute(latestChat)
                     false
                 }
@@ -1133,12 +1220,12 @@ private fun SwipeableChatRowItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PushPin,
-                                contentDescription = if (item.chat.isPinned) "Unpin" else "Pin",
+                                contentDescription = if (item.chat.isPinned) "Открепить" else "Закрепить",
                                 tint = colors.neonMint,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = if (item.chat.isPinned) "Unpin" else "Pin",
+                                text = if (item.chat.isPinned) "Открепить" else "Закрепить",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                 ),
@@ -1162,7 +1249,7 @@ private fun SwipeableChatRowItem(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = if (item.chat.isMuted) "Unmute" else "Mute",
+                                text = if (item.chat.isMuted) "Вкл. звук" else "Выкл. звук",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                 ),
@@ -1174,7 +1261,7 @@ private fun SwipeableChatRowItem(
                                 } else {
                                     Icons.AutoMirrored.Rounded.VolumeOff
                                 },
-                                contentDescription = if (item.chat.isMuted) "Unmute" else "Mute",
+                                contentDescription = if (item.chat.isMuted) "Вкл. звук" else "Выкл. звук",
                                 tint = colors.warning,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -1242,7 +1329,7 @@ private fun ChatRowItem(
                         fontStyle = FontStyle.Italic,
                     ),
                 ) {
-                    append("Locked chat")
+                    append("Чат заблокирован")
                 }
             }
             !chat.draftText.isNullOrBlank() -> buildAnnotatedString {
@@ -1252,7 +1339,7 @@ private fun ChatRowItem(
                         fontWeight = FontWeight.SemiBold,
                     ),
                 ) {
-                    append("Draft: ")
+                    append("Черновик: ")
                 }
                 withStyle(SpanStyle(color = colors.textSecondary)) {
                     append(chat.draftText.orEmpty())
@@ -1271,7 +1358,7 @@ private fun ChatRowItem(
                     }
                 }
                 withStyle(SpanStyle(color = colors.textSecondary)) {
-                    append(chat.lastMessagePreview.ifBlank { "No messages yet" })
+                    append(chat.lastMessagePreview.ifBlank { "Сообщений пока нет" })
                 }
             }
         }
@@ -1280,6 +1367,7 @@ private fun ChatRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.985f, haptic = false)
             .background(if (chat.isPinned) colors.surface else colors.obsidianBg)
             .combinedClickable(
                 onClick = handleClick,
@@ -1330,7 +1418,7 @@ private fun ChatRowItem(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Locked chat",
+                        contentDescription = "Чат заблокирован",
                         tint = colors.neonMint,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1340,7 +1428,7 @@ private fun ChatRowItem(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
-                        contentDescription = "Muted",
+                        contentDescription = "Без звука",
                         tint = colors.textMuted,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1350,7 +1438,7 @@ private fun ChatRowItem(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
-                        contentDescription = "Pinned",
+                        contentDescription = "Закреплён",
                         tint = colors.emerald,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1365,7 +1453,7 @@ private fun ChatRowItem(
                         } else {
                             Icons.Rounded.Done
                         },
-                        contentDescription = if (chat.lastMessageIsRead) "Read" else "Sent",
+                        contentDescription = if (chat.lastMessageIsRead) "Прочитано" else "Отправлено",
                         tint = if (chat.lastMessageIsRead) colors.neonMint else colors.textMuted,
                         modifier = Modifier.size(15.dp),
                     )
@@ -1416,25 +1504,34 @@ private fun ChatRowItem(
 private fun TypingStatusText(text: String) {
     val colors = NetzTheme.colors
     val transition = rememberInfiniteTransition(label = "typing_pulse")
-    val alpha by transition.animateFloat(
-        initialValue = 0.55f,
+    val textAlpha by transition.animateFloat(
+        initialValue = 0.72f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 760, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "typing_alpha",
     )
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontWeight = FontWeight.Medium,
-        ),
-        color = colors.neonMint,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.alpha(alpha),
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        NetzTypingDots(
+            color = colors.neonMint,
+            dotSize = 4.dp,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = colors.neonMint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.graphicsLayer { alpha = textAlpha },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1494,7 +1591,7 @@ private fun QuickChatPreviewSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
-                                contentDescription = "Locked chat",
+                                contentDescription = "Чат заблокирован",
                                 tint = colors.neonMint,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -1502,9 +1599,18 @@ private fun QuickChatPreviewSheet(
                     }
                     val subtitleParts = buildList {
                         add(chatKindLabel(chat.kind))
-                        if (chat.isArchived) add("Archived")
-                        if (chat.isMuted) add("Muted")
-                        if (chat.unreadCount > 0) add("${chat.unreadCount} unread")
+                        if (chat.isArchived) add("В архиве")
+                        if (chat.isMuted) add("Без звука")
+                        if (chat.unreadCount > 0) {
+                            add(
+                                NetzRussianFormat.formatCount(
+                                    chat.unreadCount,
+                                    "непрочитанное",
+                                    "непрочитанных",
+                                    "непрочитанных",
+                                ),
+                            )
+                        }
                     }
                     Text(
                         text = subtitleParts.joinToString(" • "),
@@ -1561,7 +1667,7 @@ private fun QuickChatPreviewSheet(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = "Locked chat",
+                                    text = "Чат защищён код-паролем",
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -1569,7 +1675,7 @@ private fun QuickChatPreviewSheet(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Unlock this chat to preview recent messages.",
+                                    text = "Разблокируйте чат, чтобы просматривать последние сообщения.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
                                     textAlign = TextAlign.Center,
@@ -1592,7 +1698,7 @@ private fun QuickChatPreviewSheet(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Loading recent messages…",
+                                    text = "Загрузка последних сообщений…",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
                                 )
@@ -1613,8 +1719,11 @@ private fun QuickChatPreviewSheet(
                                     textAlign = TextAlign.Center,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                TextButton(onClick = onRetryLoad) {
-                                    Text(text = "Retry", color = colors.emerald)
+                                TextButton(
+                                    onClick = onRetryLoad,
+                                    modifier = Modifier.netzPressScale(scale = 0.95f),
+                                ) {
+                                    Text(text = "Повторить", color = colors.emerald)
                                 }
                             }
                         }
@@ -1627,7 +1736,7 @@ private fun QuickChatPreviewSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "No recent messages yet",
+                                    text = "Сообщений пока нет",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textMuted,
                                 )
@@ -1662,7 +1771,7 @@ private fun QuickChatPreviewSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             NetzPrimaryButton(
-                text = "Open Chat",
+                text = "Открыть чат",
                 onClick = onOpenChat,
                 leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                 modifier = Modifier.fillMaxWidth(),
@@ -1676,7 +1785,7 @@ private fun QuickChatPreviewSheet(
             ) {
                 QuickPreviewActionTile(
                     icon = Icons.Rounded.PushPin,
-                    label = if (chat.isPinned) "Unpin" else "Pin",
+                    label = if (chat.isPinned) "Открепить" else "Закрепить",
                     accentColor = colors.emerald,
                     isActive = chat.isPinned,
                     onClick = onTogglePin,
@@ -1688,7 +1797,7 @@ private fun QuickChatPreviewSheet(
                     } else {
                         Icons.AutoMirrored.Rounded.VolumeOff
                     },
-                    label = if (chat.isMuted) "Unmute" else "Mute",
+                    label = if (chat.isMuted) "Вкл. звук" else "Выкл. звук",
                     accentColor = colors.warning,
                     isActive = chat.isMuted,
                     onClick = onToggleMute,
@@ -1696,7 +1805,7 @@ private fun QuickChatPreviewSheet(
                 )
                 QuickPreviewActionTile(
                     icon = if (preview.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    label = if (preview.isLocked) "Unlock" else "Lock",
+                    label = if (preview.isLocked) "Снять блок" else "Код-пароль",
                     accentColor = colors.neonMint,
                     isActive = preview.isLocked,
                     onClick = onToggleLock,
@@ -1750,7 +1859,7 @@ private fun PreviewMessageBubble(
                     Spacer(modifier = Modifier.height(2.dp))
                 }
                 Text(
-                    text = message.previewText.ifBlank { "Message" },
+                    text = message.previewText.ifBlank { "Сообщение" },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textPrimary,
                     maxLines = 3,
@@ -1764,14 +1873,14 @@ private fun PreviewMessageBubble(
                 ) {
                     if (message.isDeletedRemotely) {
                         Text(
-                            text = "deleted",
+                            text = "удалено",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.warning,
                         )
                     }
                     if (message.isEdited) {
                         Text(
-                            text = "edited",
+                            text = "изм.",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textMuted,
                         )
@@ -1807,8 +1916,8 @@ private fun QuickPreviewActionTile(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier,
+        border = BorderStroke(0.5.dp, borderColor),
+        modifier = modifier.netzPressScale(scale = 0.95f),
     ) {
         Column(
             modifier = Modifier
@@ -1886,8 +1995,8 @@ private fun ChatLockPinDialog(
 
                 Text(
                     text = when (action) {
-                        is PinGateAction.OpenChat -> "Locked Chat"
-                        is PinGateAction.UnlockChat -> "Unlock Chat"
+                        is PinGateAction.OpenChat -> "Чат защищён код-паролем"
+                        is PinGateAction.UnlockChat -> "Разблокировать чат"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
@@ -1900,8 +2009,8 @@ private fun ChatLockPinDialog(
 
                 Text(
                     text = when (action) {
-                        is PinGateAction.OpenChat -> "Enter your PIN to open ${action.chat.title}."
-                        is PinGateAction.UnlockChat -> "Enter your PIN to unlock ${action.chat.title}."
+                        is PinGateAction.OpenChat -> "Введите код-пароль, чтобы открыть «${action.chat.title}»."
+                        is PinGateAction.UnlockChat -> "Введите код-пароль, чтобы разблокировать «${action.chat.title}»."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
@@ -1920,8 +2029,8 @@ private fun ChatLockPinDialog(
                             onClearError()
                         }
                     },
-                    label = { Text(text = "Chat Lock PIN") },
-                    placeholder = { Text(text = "Enter PIN", color = colors.textMuted) },
+                    label = { Text(text = "Код-пароль") },
+                    placeholder = { Text(text = "Введите код-пароль", color = colors.textMuted) },
                     singleLine = true,
                     isError = !errorMessage.isNullOrBlank(),
                     visualTransformation = if (showPin) {
@@ -1937,7 +2046,7 @@ private fun ChatLockPinDialog(
                                 } else {
                                     Icons.Rounded.Visibility
                                 },
-                                contentDescription = if (showPin) "Hide PIN" else "Show PIN",
+                                contentDescription = if (showPin) "Скрыть код-пароль" else "Показать код-пароль",
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -1988,17 +2097,19 @@ private fun ChatLockPinDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .netzPressScale(scale = 0.95f),
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = "Отмена",
                             color = colors.textSecondary,
                         )
                     }
                     NetzPrimaryButton(
                         text = when (action) {
-                            is PinGateAction.OpenChat -> "Open"
-                            is PinGateAction.UnlockChat -> "Unlock"
+                            is PinGateAction.OpenChat -> "Открыть"
+                            is PinGateAction.UnlockChat -> "Разблокировать"
                         },
                         enabled = pin.isNotEmpty(),
                         onClick = { onSubmitPin(pin) },
@@ -2018,9 +2129,9 @@ private fun chatKindIcon(kind: ChatKind): ImageVector? = when (kind) {
 }
 
 private fun chatKindLabel(kind: ChatKind): String = when (kind) {
-    ChatKind.PRIVATE -> "Private chat"
-    ChatKind.BASIC_GROUP -> "Group"
-    ChatKind.SUPERGROUP -> "Supergroup"
-    ChatKind.CHANNEL -> "Channel"
-    ChatKind.SECRET -> "Secret chat"
+    ChatKind.PRIVATE -> "Личный чат"
+    ChatKind.BASIC_GROUP -> "Группа"
+    ChatKind.SUPERGROUP -> "Супергруппа"
+    ChatKind.CHANNEL -> "Канал"
+    ChatKind.SECRET -> "Секретный чат"
 }

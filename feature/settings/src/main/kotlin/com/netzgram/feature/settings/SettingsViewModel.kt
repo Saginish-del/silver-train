@@ -208,7 +208,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isLoadingProfile = false,
-                            errorMessage = result.message.ifBlank { "Unable to load profile." },
+                            errorMessage = result.message.ifBlank { "Не удалось загрузить профиль." },
                         )
                     }
                 }
@@ -249,7 +249,7 @@ class SettingsViewModel(
                             cacheStats = cacheStats ?: state.cacheStats,
                             storageStats = state.storageStats.copy(coilCacheBytes = coilCacheBytes),
                             isLoadingStorageStats = false,
-                            errorMessage = result.message.ifBlank { "Unable to load storage statistics." },
+                            errorMessage = result.message.ifBlank { "Не удалось загрузить статистику памяти." },
                         )
                     }
                 }
@@ -292,7 +292,7 @@ class SettingsViewModel(
         val trimmedBio = bio.trim()
 
         if (trimmedFirst.isEmpty()) {
-            _uiState.update { it.copy(profileSaveError = "First name cannot be empty.") }
+            _uiState.update { it.copy(profileSaveError = "Имя не может быть пустым.") }
             return
         }
 
@@ -315,7 +315,7 @@ class SettingsViewModel(
                         _uiState.update {
                             it.copy(
                                 isSavingProfile = false,
-                                profileSaveError = result.message.ifBlank { "Failed to update name." },
+                                profileSaveError = result.message.ifBlank { "Не удалось обновить имя." },
                             )
                         }
                         return@launch
@@ -330,7 +330,7 @@ class SettingsViewModel(
                         _uiState.update {
                             it.copy(
                                 isSavingProfile = false,
-                                profileSaveError = result.message.ifBlank { "Failed to update bio." },
+                                profileSaveError = result.message.ifBlank { "Не удалось обновить описание." },
                             )
                         }
                         return@launch
@@ -344,7 +344,7 @@ class SettingsViewModel(
                     isSavingProfile = false,
                     showEditProfileDialog = false,
                     profileSaveError = null,
-                    snackbarMessage = "Profile updated",
+                    snackbarMessage = "Профиль обновлён",
                 )
             }
         }
@@ -469,11 +469,11 @@ class SettingsViewModel(
         val normalizedConfirm = confirmPin.trim()
 
         if (normalizedPin.length != CHAT_LOCK_PIN_LENGTH || !normalizedPin.all { it.isDigit() }) {
-            _uiState.update { it.copy(chatLockPinError = "Enter exactly 4 numeric digits.") }
+            _uiState.update { it.copy(chatLockPinError = "Введите ровно 4 цифры.") }
             return
         }
         if (normalizedPin != normalizedConfirm) {
-            _uiState.update { it.copy(chatLockPinError = "PIN entries do not match.") }
+            _uiState.update { it.copy(chatLockPinError = "Коды не совпадают.") }
             return
         }
 
@@ -486,12 +486,12 @@ class SettingsViewModel(
                     it.copy(
                         showChatLockPinDialog = false,
                         chatLockPinError = null,
-                        snackbarMessage = if (wasConfigured) "Chat Lock PIN updated" else "Chat Lock PIN configured",
+                        snackbarMessage = if (wasConfigured) "Код-пароль обновлён" else "Код-пароль установлен",
                     )
                 }
             }.onFailure { throwable ->
                 _uiState.update {
-                    it.copy(chatLockPinError = throwable.message ?: "Failed to save Chat Lock PIN.")
+                    it.copy(chatLockPinError = throwable.message ?: "Не удалось сохранить код-пароль.")
                 }
             }
         }
@@ -506,12 +506,12 @@ class SettingsViewModel(
                     it.copy(
                         showChatLockPinDialog = false,
                         chatLockPinError = null,
-                        snackbarMessage = "Chat Lock PIN cleared",
+                        snackbarMessage = "Код-пароль удалён",
                     )
                 }
             }.onFailure { throwable ->
                 _uiState.update {
-                    it.copy(chatLockPinError = throwable.message ?: "Failed to clear Chat Lock PIN.")
+                    it.copy(chatLockPinError = throwable.message ?: "Не удалось удалить код-пароль.")
                 }
             }
         }
@@ -523,7 +523,7 @@ class SettingsViewModel(
                 netzCoreRegistry.setFeatureEnabled(featureId, enabled)
             }.onFailure { throwable ->
                 _uiState.update {
-                    it.copy(errorMessage = throwable.message ?: "Failed to toggle Netz Core module.")
+                    it.copy(errorMessage = throwable.message ?: "Не удалось переключить модуль Netz Core.")
                 }
             }
         }
@@ -569,7 +569,7 @@ class SettingsViewModel(
                             isClearingCache = false,
                             cacheStats = stats,
                             storageStats = nextStorageStats,
-                            snackbarMessage = "Local cache cleared",
+                            snackbarMessage = "Кэш очищен",
                         )
                     }
                 }
@@ -577,7 +577,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isClearingCache = false,
-                            errorMessage = result.message.ifBlank { "Failed to clear cache." },
+                            errorMessage = result.message.ifBlank { "Не удалось очистить кэш." },
                         )
                     }
                 }
@@ -609,7 +609,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isSigningOut = false,
-                            snackbarMessage = "Signed out",
+                            snackbarMessage = "Выход выполнен",
                         )
                     }
                 }
@@ -617,7 +617,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isSigningOut = false,
-                            errorMessage = result.message.ifBlank { "Failed to sign out." },
+                            errorMessage = result.message.ifBlank { "Не удалось выйти из аккаунта." },
                         )
                     }
                 }

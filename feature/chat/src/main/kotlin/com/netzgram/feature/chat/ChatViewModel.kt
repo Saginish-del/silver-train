@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.netzgram.core.designsystem.BubbleGroupPosition
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.model.AnimationItem
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AppearanceSettings
@@ -52,6 +54,7 @@ import java.util.Locale
 @Immutable
 sealed interface ChatTimelineItem {
     val key: String
+    val dateLabel: String
 
     @Immutable
     data class MessageRow(
@@ -59,6 +62,8 @@ sealed interface ChatTimelineItem {
         val formattedTime: String,
         val showSenderHeader: Boolean,
         val showSenderAvatar: Boolean,
+        val groupPosition: BubbleGroupPosition = BubbleGroupPosition.SINGLE,
+        override val dateLabel: String = "",
     ) : ChatTimelineItem {
         override val key: String = "msg_${message.id}"
     }
@@ -70,6 +75,8 @@ sealed interface ChatTimelineItem {
         val formattedTime: String,
         val showSenderHeader: Boolean,
         val showSenderAvatar: Boolean,
+        val groupPosition: BubbleGroupPosition = BubbleGroupPosition.SINGLE,
+        override val dateLabel: String = "",
     ) : ChatTimelineItem {
         override val key: String = "album_${albumId}_${messages.first().id}"
         val primaryMessage: ChatMessage get() = messages.first()
@@ -82,6 +89,7 @@ sealed interface ChatTimelineItem {
         val label: String,
     ) : ChatTimelineItem {
         override val key: String = id
+        override val dateLabel: String get() = label
     }
 }
 
@@ -806,8 +814,8 @@ class ChatViewModel(
             ) {
                 is AppResult.Success -> {
                     val toast = when {
-                        scheduleDateEpochSec != null && scheduleDateEpochSec > 0 -> "Message scheduled"
-                        disableNotification -> "Sent without sound"
+                        scheduleDateEpochSec != null && scheduleDateEpochSec > 0 -> "Сообщение запланировано"
+                        disableNotification -> "Отправлено без звука"
                         else -> null
                     }
                     _uiState.update {
@@ -1201,12 +1209,12 @@ class ChatViewModel(
                 )
             ) {
                 is AppResult.Success -> {
-                    val verb = if (sendCopy) "Sent as copy" else "Forwarded"
+                    val verb = if (sendCopy) "Отправлено как копия" else "Переслано"
                     _uiState.update {
                         it.copy(
                             forwardSheet = null,
                             selectedMessageIds = emptySet(),
-                            toastMessage = "$verb to ${targetChat.title}",
+                            toastMessage = "$verb в «${targetChat.title}»",
                         )
                     }
                 }
@@ -1595,7 +1603,7 @@ class ChatViewModel(
         viewModelScope.launch {
             when (val result = messageRepository.pinMessage(chatId, messageId, disableNotification = true)) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Message pinned") }
+                    _uiState.update { it.copy(toastMessage = "Сообщение закреплено") }
                     loadPinnedMessages()
                 }
                 is AppResult.Error -> {
@@ -1613,7 +1621,7 @@ class ChatViewModel(
                         state.copy(
                             pinnedMessages = state.pinnedMessages.filterNot { it.id == messageId },
                             currentPinnedIndex = 0,
-                            toastMessage = "Message unpinned",
+                            toastMessage = "Сообщение откреплено",
                         )
                     }
                     loadPinnedMessages()
@@ -1801,7 +1809,7 @@ class ChatViewModel(
                     if (firstId != null && firstId > 0L) {
                         jumpToMessage(firstId, highlight = true, fallbackToOldest = true)
                     } else {
-                        _uiState.update { it.copy(toastMessage = "No earlier messages found") }
+                        _uiState.update { it.copy(toastMessage = "Более ранних сообщений нет") }
                     }
                 }
                 is AppResult.Error -> {
@@ -1822,7 +1830,7 @@ class ChatViewModel(
                         }
                         .distinct()
                     if (mentions.isEmpty()) {
-                        _uiState.update { it.copy(toastMessage = "No members with public @usernames found") }
+                        _uiState.update { it.copy(toastMessage = "Нет участников с публичными @именами") }
                     } else {
                         insertText(mentions.joinToString(" ") + " ")
                     }
@@ -1871,7 +1879,7 @@ class ChatViewModel(
                             } else {
                                 state.copy(
                                     pendingScrollRequest = null,
-                                    toastMessage = "Message is outside loaded history",
+                                    toastMessage = "Сообщение вне загруженной истории",
                                 )
                             }
                         } else {
@@ -2068,21 +2076,49 @@ class ChatViewModel(
 
             val items = ArrayList<ChatTimelineItem>(groupedAscending.size + 8)
             val descendingGroups = groupedAscending.asReversed()
+            val groupDates = descendingGroups.map { grp ->
+                Instant.ofEpochSecond(grp.last().dateEpochSec.toLong()).atZone(zoneId).toLocalDate()
+            }
             var previousDay: LocalDate? = null
+
+            fun canGroupTogether(olderIdx: Int, newerIdx: Int): Boolean {
+                if (olderIdx !in descendingGroups.indices || newerIdx !in descendingGroups.indices) return false
+                if (groupDates[olderIdx] != groupDates[newerIdx]) return false
+                val olderMsg = descendingGroups[olderIdx].last()
+                val newerMsg = descendingGroups[newerIdx].first()
+                if (olderMsg.body is MessageBody.Service || newerMsg.body is MessageBody.Service) return false
+                if (olderMsg.isOutgoing != newerMsg.isOutgoing) return false
+                if (!olderMsg.isOutgoing && (olderMsg.senderId <= 0L || olderMsg.senderId != newerMsg.senderId)) {
+                    return false
+                }
+                val gapSec = newerMsg.dateEpochSec - olderMsg.dateEpochSec
+                return gapSec in 0..300
+            }
 
             for (i in descendingGroups.indices) {
                 val group = descendingGroups[i]
                 val firstMsg = group.first()
                 val latestMsg = group.last()
                 val zonedDateTime = Instant.ofEpochSecond(latestMsg.dateEpochSec.toLong()).atZone(zoneId)
-                val msgDate = zonedDateTime.toLocalDate()
+                val msgDate = groupDates[i]
                 val formattedTime = timeFormatter.format(zonedDateTime)
+                val dateLabel = NetzRussianFormat.formatDateDivider(msgDate, today)
+
+                val sameAsOlder = canGroupTogether(olderIdx = i + 1, newerIdx = i)
+                val sameAsNewer = canGroupTogether(olderIdx = i, newerIdx = i - 1)
+                val groupPosition = when {
+                    !sameAsOlder && !sameAsNewer -> BubbleGroupPosition.SINGLE
+                    !sameAsOlder && sameAsNewer -> BubbleGroupPosition.FIRST
+                    sameAsOlder && sameAsNewer -> BubbleGroupPosition.MIDDLE
+                    else -> BubbleGroupPosition.LAST
+                }
 
                 val showSenderHeader = isGroup &&
+                    !sameAsOlder &&
                     !firstMsg.isOutgoing &&
                     firstMsg.senderName.isNotBlank() &&
                     !firstMsg.senderName.equals("Unknown", ignoreCase = true)
-                val showSenderAvatar = !isChannel && isGroup && !firstMsg.isOutgoing
+                val showSenderAvatar = !isChannel && isGroup && !firstMsg.isOutgoing && !sameAsNewer
 
                 if (group.size >= 2 && firstMsg.mediaAlbumId != 0L) {
                     items.add(
@@ -2092,6 +2128,8 @@ class ChatViewModel(
                             formattedTime = formattedTime,
                             showSenderHeader = showSenderHeader,
                             showSenderAvatar = showSenderAvatar,
+                            groupPosition = groupPosition,
+                            dateLabel = dateLabel,
                         ),
                     )
                 } else {
@@ -2101,24 +2139,18 @@ class ChatViewModel(
                             formattedTime = formattedTime,
                             showSenderHeader = showSenderHeader,
                             showSenderAvatar = showSenderAvatar,
+                            groupPosition = groupPosition,
+                            dateLabel = dateLabel,
                         ),
                     )
                 }
 
-                val nextGroup = descendingGroups.getOrNull(i + 1)
-                val nextDate = nextGroup?.last()?.let {
-                    Instant.ofEpochSecond(it.dateEpochSec.toLong()).atZone(zoneId).toLocalDate()
-                }
+                val nextDate = groupDates.getOrNull(i + 1)
                 if (nextDate != msgDate && msgDate != previousDay) {
-                    val label = when (msgDate) {
-                        today -> "Today"
-                        yesterday -> "Yesterday"
-                        else -> DATE_FORMATTER.format(msgDate)
-                    }
                     items.add(
                         ChatTimelineItem.DateDivider(
                             id = "date_$msgDate",
-                            label = label,
+                            label = dateLabel,
                         ),
                     )
                     previousDay = msgDate

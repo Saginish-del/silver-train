@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -36,19 +37,24 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Message
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PeopleOutline
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.ViewCompact
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -90,7 +96,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,15 +106,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netzgram.core.designsystem.NetzAnimatedCounter
 import com.netzgram.core.designsystem.NetzAvatar
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzLogoMark
 import com.netzgram.core.designsystem.NetzMonoFontFamily
 import com.netzgram.core.designsystem.NetzOutlinedButton
 import com.netzgram.core.designsystem.NetzPrimaryButton
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzSectionCard
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTextField
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.AppearanceSettings
 import com.netzgram.core.model.AutoCacheClearInterval
 import com.netzgram.core.model.CacheStats
@@ -159,30 +173,36 @@ fun SettingsScreen(
             }
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Profile & Settings",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.textPrimary,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Профиль и настройки",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.obsidianBg,
-                    scrolledContainerColor = colors.surface,
-                ),
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier.netzPressScale(scale = 0.92f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Назад",
+                                tint = colors.textPrimary,
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = netzTranslucentBarColor(alpha = 0.94f),
+                        scrolledContainerColor = netzTranslucentBarColor(alpha = 0.96f),
+                    ),
+                )
+                NetzHairlineDivider()
+            }
         },
     ) { innerPadding ->
         Column(
@@ -221,8 +241,8 @@ fun SettingsScreen(
                         isLoading = uiState.isLoadingProfile,
                         onEditClick = { viewModel.openEditProfileDialog() },
                         onCopyId = { userId ->
-                            copyToClipboard(context, "Netzgram User ID", userId.toString())
-                            viewModel.showMessage("ID copied: $userId")
+                            copyToClipboard(context, "Netzgram ID", userId.toString())
+                            viewModel.showMessage("ID скопирован: $userId")
                         },
                     )
                 }
@@ -384,7 +404,7 @@ private fun ProfileHeaderCard(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = user?.fullName ?: if (isLoading) "Loading profile…" else "Netzgram User",
+                    text = user?.fullName ?: if (isLoading) "Загрузка профиля…" else "Пользователь Netzgram",
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -394,7 +414,7 @@ private fun ProfileHeaderCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Rounded.Verified,
-                        contentDescription = "Verified",
+                        contentDescription = "Подтверждён",
                         tint = colors.neonMint,
                         modifier = Modifier.size(18.dp),
                     )
@@ -433,13 +453,13 @@ private fun ProfileHeaderCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Phone hidden",
+                        contentDescription = "Номер скрыт",
                         tint = colors.emerald,
                         modifier = Modifier.size(13.dp),
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Phone hidden",
+                        text = "Номер скрыт",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = NetzMonoFontFamily),
                         color = colors.textMuted,
                     )
@@ -467,8 +487,9 @@ private fun ProfileHeaderCard(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.45f)),
                     modifier = Modifier
+                        .netzPressScale(scale = 0.94f)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onCopyId(user.id) },
                 ) {
@@ -488,7 +509,7 @@ private fun ProfileHeaderCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy ID",
+                            contentDescription = "Копировать ID",
                             tint = colors.emerald,
                             modifier = Modifier.size(13.dp),
                         )
@@ -499,7 +520,7 @@ private fun ProfileHeaderCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = user?.bio?.takeIf { it.isNotBlank() } ?: "No bio set yet. Tap Edit Profile to add one.",
+                text = user?.bio?.takeIf { it.isNotBlank() } ?: "О себе пока не заполнено. Нажмите «Изменить профиль».",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (user?.bio.isNullOrBlank()) colors.textMuted else colors.textSecondary,
                 maxLines = 3,
@@ -509,7 +530,7 @@ private fun ProfileHeaderCard(
             Spacer(modifier = Modifier.height(16.dp))
 
             NetzOutlinedButton(
-                text = "Edit Profile",
+                text = "Изменить профиль",
                 leadingIcon = Icons.Rounded.Edit,
                 onClick = onEditClick,
                 enabled = user != null,
@@ -580,7 +601,7 @@ private fun NetzCoreSection(
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = "Stealth, privacy & archive interceptors",
+                        text = "Режим призрака, приватность и Сейф",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -588,13 +609,13 @@ private fun NetzCoreSection(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colors.emerald.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, colors.neonMint.copy(alpha = 0.5f)),
+                    border = BorderStroke(0.5.dp, colors.neonMint.copy(alpha = 0.5f)),
                 ) {
                     Text(
                         text = if (features.isNotEmpty()) {
-                            "${features.count { it.enabled }}/${features.size} ACTIVE"
+                            "${features.count { it.enabled }}/${features.size} ВКЛ"
                         } else {
-                            "EXTENSIBLE ENGINE"
+                            "МОДУЛИ"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = NetzMonoFontFamily,
@@ -611,11 +632,12 @@ private fun NetzCoreSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .netzPressScale(scale = 0.98f)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenVault),
                 shape = RoundedCornerShape(14.dp),
                 color = colors.emeraldSubtle.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.55f)),
+                border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.55f)),
             ) {
                 Row(
                     modifier = Modifier
@@ -623,25 +645,17 @@ private fun NetzCoreSection(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.emerald.copy(alpha = 0.2f))
-                            .border(1.dp, colors.neonMint.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = colors.neonMint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    NetzSquircleIcon(
+                        icon = Icons.Rounded.Shield,
+                        tint = colors.neonMint,
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        cornerRadius = 12.dp,
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Anti-Delete & Edit Vault",
+                            text = "Сейф",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.textPrimary,
                             maxLines = 1,
@@ -649,7 +663,7 @@ private fun NetzCoreSection(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "$vaultDeletedCount deleted · $vaultEditedCount edited archived locally",
+                            text = "$vaultDeletedCount удалённых · $vaultEditedCount изменённых сообщений",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                             maxLines = 2,
@@ -665,20 +679,20 @@ private fun NetzCoreSection(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = if (totalVaultCount > 999) "999+" else totalVaultCount.toString(),
+                        NetzAnimatedCounter(
+                            count = totalVaultCount,
+                            maxDisplay = 999,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = NetzMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF031A12),
                             ),
-                            maxLines = 1,
+                            color = Color(0xFF031A12),
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Open Anti-Delete & Edit Vault",
+                        contentDescription = "Открыть Сейф",
                         tint = colors.neonMint,
                         modifier = Modifier.size(20.dp),
                     )
@@ -692,10 +706,10 @@ private fun NetzCoreSection(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.5.dp, colors.border),
                 ) {
                     Text(
-                        text = "No Netz Core modules are registered yet.",
+                        text = "Модули Netz Core пока не зарегистрированы.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(14.dp),
@@ -710,15 +724,16 @@ private fun NetzCoreSection(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(bottom = 8.dp),
                     ) {
-                        Icon(
-                            imageVector = categoryIcon(category),
-                            contentDescription = null,
-                            tint = colors.emerald,
-                            modifier = Modifier.size(15.dp),
+                        NetzSquircleIcon(
+                            icon = categoryIcon(category),
+                            tint = categoryAccentColor(category, colors),
+                            size = 24.dp,
+                            iconSize = 14.dp,
+                            cornerRadius = 7.dp,
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = category.displayName.uppercase(Locale.US),
+                            text = category.displayName.uppercase(NetzRussianFormat.LOCALE_RU),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = NetzMonoFontFamily,
                                 fontWeight = FontWeight.SemiBold,
@@ -731,7 +746,7 @@ private fun NetzCoreSection(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(0.5.dp, colors.border),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             items.forEachIndexed { idx, featureState ->
@@ -742,8 +757,7 @@ private fun NetzCoreSection(
                                     },
                                 )
                                 if (idx < items.lastIndex) {
-                                    HorizontalDivider(
-                                        color = colors.border,
+                                    NetzHairlineDivider(
                                         modifier = Modifier.padding(horizontal = 14.dp),
                                     )
                                 }
@@ -759,7 +773,7 @@ private fun NetzCoreSection(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = colors.obsidianBg.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
             ) {
                 Row(
                     modifier = Modifier
@@ -775,7 +789,7 @@ private fun NetzCoreSection(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Connected to NetzCoreInterceptor extension point. All registered stealth, privacy & vault modules update live.",
+                        text = "Модули приватности, Режима призрака и Сейфа применяются мгновенно без перезапуска.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
                     )
@@ -791,11 +805,16 @@ private fun NetzCoreFeatureRow(
     onToggle: (Boolean) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
     val descriptor = state.descriptor
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = descriptor.isAvailable) { onToggle(!state.enabled) }
+            .netzPressScale(scale = 0.99f, enabled = descriptor.isAvailable)
+            .clickable(enabled = descriptor.isAvailable) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle(!state.enabled)
+            }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -837,7 +856,10 @@ private fun NetzCoreFeatureRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = state.enabled,
-            onCheckedChange = onToggle,
+            onCheckedChange = { next ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle(next)
+            },
             enabled = descriptor.isAvailable,
             colors = netzSwitchColors(),
         )
@@ -853,61 +875,46 @@ private fun PrivacySecuritySection(
 ) {
     val colors = NetzTheme.colors
     val lockedCount = appearance.lockedChatIds.size
-    val lockedSummary = when (lockedCount) {
-        0 -> "0 locked chats"
-        1 -> "1 locked chat"
-        else -> "$lockedCount locked chats"
-    }
+    val lockedSummary = "Заблокировано: ${NetzRussianFormat.formatChats(lockedCount)}"
 
     NetzSectionCard(
-        title = "Privacy & Security",
-        subtitle = "Phone number masking, chat lock PIN & precise timestamps",
+        title = "Конфиденциальность",
+        subtitle = "Скрытие номера, код-пароль и точное время сообщений",
     ) {
         SettingsSwitchRow(
-            title = "Hide Phone Number",
-            subtitle = "Mask your phone number in profile and drawer surfaces",
+            icon = Icons.Rounded.Phone,
+            iconTint = Color(0xFF38BDF8),
+            title = "Скрыть номер телефона",
+            subtitle = "Скрывать ваш номер в профиле и меню приложения",
             checked = appearance.hidePhoneNumber,
             onCheckedChange = onHidePhoneNumberChanged,
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .netzPressScale(scale = 0.985f)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onOpenChatLockPin)
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (appearance.hasChatLockPin) colors.emeraldSubtle else colors.surfaceElevated,
-                    )
-                    .border(
-                        1.dp,
-                        if (appearance.hasChatLockPin) colors.emerald.copy(alpha = 0.5f) else colors.border,
-                        RoundedCornerShape(10.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Key,
-                    contentDescription = null,
-                    tint = if (appearance.hasChatLockPin) colors.neonMint else colors.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = Icons.Rounded.Key,
+                tint = if (appearance.hasChatLockPin) colors.neonMint else Color(0xFF38BDF8),
+                size = 36.dp,
+                iconSize = 18.dp,
+                cornerRadius = 11.dp,
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Chat Lock PIN",
+                        text = "Код-пароль",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary,
                         maxLines = 1,
@@ -922,12 +929,12 @@ private fun PrivacySecuritySection(
                             colors.surfaceElevated
                         },
                         border = BorderStroke(
-                            0.75.dp,
+                            0.5.dp,
                             if (appearance.hasChatLockPin) colors.emerald.copy(alpha = 0.5f) else colors.border,
                         ),
                     ) {
                         Text(
-                            text = if (appearance.hasChatLockPin) "Configured" else "Not set",
+                            text = if (appearance.hasChatLockPin) "Включён" else "Не задан",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = NetzMonoFontFamily,
                                 fontWeight = FontWeight.SemiBold,
@@ -939,7 +946,7 @@ private fun PrivacySecuritySection(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$lockedSummary · Tap to ${if (appearance.hasChatLockPin) "change or clear" else "configure"} 4-digit PIN",
+                    text = "$lockedSummary · Нажмите, чтобы ${if (appearance.hasChatLockPin) "изменить или сбросить" else "задать"} 4-значный код",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 2,
@@ -949,19 +956,21 @@ private fun PrivacySecuritySection(
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Configure Chat Lock PIN",
+                contentDescription = "Настроить код-пароль",
                 tint = colors.textSecondary,
                 modifier = Modifier.size(20.dp),
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(10.dp))
 
         SettingsSwitchRow(
-            title = "Show Exact Time with Seconds",
-            subtitle = "Display exact HH:mm:ss timestamps on messages",
+            icon = Icons.Rounded.AccessTime,
+            iconTint = Color(0xFF60A5FA),
+            title = "Точное время с секундами",
+            subtitle = "Показывать секунды (ЧЧ:ММ:СС) в сообщениях и чатах",
             checked = appearance.showTimeWithSeconds,
             onCheckedChange = onShowTimeWithSecondsChanged,
         )
@@ -984,17 +993,17 @@ private fun ChatMediaTweaksSection(
     }
 
     NetzSectionCard(
-        title = "Chat & Media Tweaks",
-        subtitle = "Double-tap gestures, sticker sizing, voice playback & video notes",
+        title = "Чаты и медиа",
+        subtitle = "Двойное касание, размер стикеров, голосовые и кружки",
     ) {
         Text(
-            text = "Double-Tap Action",
+            text = "Двойное касание по сообщению",
             style = MaterialTheme.typography.labelLarge,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Action triggered when double-tapping a message bubble",
+            text = "Действие при двойном нажатии на сообщение в чате",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
         )
@@ -1019,12 +1028,13 @@ private fun ChatMediaTweaksSection(
                     },
                     colors = netzFilterChipColors(),
                     border = netzFilterChipBorder(selected = selected),
+                    modifier = Modifier.netzPressScale(scale = 0.94f),
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(
@@ -1033,7 +1043,7 @@ private fun ChatMediaTweaksSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Sticker Size",
+                text = "Размер стикеров",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
             )
@@ -1057,39 +1067,43 @@ private fun ChatMediaTweaksSection(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(10.dp))
 
         SettingsSwitchRow(
-            title = "Disable Next Voice Autoplay",
-            subtitle = "Stop after each voice message instead of auto-playing the next",
+            icon = Icons.Rounded.GraphicEq,
+            iconTint = Color(0xFFF59E0B),
+            title = "Не включать следующее голосовое",
+            subtitle = "Останавливать плеер после прослушивания голосового",
             checked = appearance.disableNextVoiceAutoplay,
             onCheckedChange = onDisableNextVoiceAutoplayChanged,
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(10.dp))
 
         SettingsSwitchRow(
-            title = "Compact Message Menu",
-            subtitle = "Use a streamlined compact action menu on message long-press",
+            icon = Icons.Rounded.ViewCompact,
+            iconTint = Color(0xFFFB923C),
+            title = "Компактное меню сообщения",
+            subtitle = "Показывать действия плиткой в два столбца при удержании",
             checked = appearance.compactMessageMenu,
             onCheckedChange = onCompactMessageMenuChanged,
         )
 
         Spacer(modifier = Modifier.height(14.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = "Video Note Quality",
+            text = "Качество видеосообщений",
             style = MaterialTheme.typography.labelLarge,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Capture resolution for circular video messages",
+            text = "Разрешение записи для круглых видеосообщений",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
         )
@@ -1113,7 +1127,9 @@ private fun ChatMediaTweaksSection(
                     },
                     colors = netzFilterChipColors(),
                     border = netzFilterChipBorder(selected = selected),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .netzPressScale(scale = 0.94f),
                 )
             }
         }
@@ -1126,16 +1142,33 @@ private fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector? = null,
+    iconTint: Color = NetzTheme.colors.emerald,
 ) {
     val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.99f)
             .clip(RoundedCornerShape(10.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            NetzSquircleIcon(
+                icon = icon,
+                tint = iconTint,
+                size = 36.dp,
+                iconSize = 18.dp,
+                cornerRadius = 11.dp,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -1152,7 +1185,10 @@ private fun SettingsSwitchRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(next)
+            },
             colors = netzSwitchColors(),
         )
     }
@@ -1177,14 +1213,26 @@ private fun AppearanceStudioSection(
     }
 
     NetzSectionCard(
-        title = "Appearance Studio",
-        subtitle = "Customize accents, OLED contrast, density & typography",
+        title = "Оформление",
+        subtitle = "Акцент, чистый AMOLED, плотность списка и размер шрифта",
     ) {
-        Text(
-            text = "Emerald Accent",
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.textPrimary,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            NetzSquircleIcon(
+                icon = Icons.Rounded.Palette,
+                tint = Color(0xFFA78BFA),
+                size = 32.dp,
+                iconSize = 17.dp,
+                cornerRadius = 10.dp,
+            )
+            Text(
+                text = "Цветовой акцент",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+            )
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(
@@ -1198,12 +1246,13 @@ private fun AppearanceStudioSection(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
+                        .netzPressScale(scale = 0.94f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onAccentSelected(accent) },
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) colors.surfaceHighlight else colors.surfaceElevated,
                     border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
+                        width = if (selected) 1.5.dp else 0.5.dp,
                         color = if (selected) glow else colors.border,
                     ),
                 ) {
@@ -1226,7 +1275,7 @@ private fun AppearanceStudioSection(
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = "Выбрано",
                                     tint = Color(0xFF031A12),
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -1246,22 +1295,24 @@ private fun AppearanceStudioSection(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(12.dp))
 
         SettingsSwitchRow(
-            title = "True AMOLED Black",
-            subtitle = "Pure #000000 surfaces for OLED panels",
+            icon = Icons.Rounded.DarkMode,
+            iconTint = Color(0xFFA78BFA),
+            title = "Чистый AMOLED-чёрный",
+            subtitle = "Глубокий чёрный фон #000000 для OLED-экранов",
             checked = appearance.useTrueAmoledBlack,
             onCheckedChange = onTrueAmoledChanged,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = "Chat Density",
+            text = "Плотность списка чатов",
             style = MaterialTheme.typography.labelLarge,
             color = colors.textPrimary,
         )
@@ -1285,7 +1336,9 @@ private fun AppearanceStudioSection(
                     },
                     colors = netzFilterChipColors(),
                     border = netzFilterChipBorder(selected = selected),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .netzPressScale(scale = 0.94f),
                 )
             }
         }
@@ -1298,7 +1351,7 @@ private fun AppearanceStudioSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Bubble Corner Radius",
+                text = "Скругление сообщений",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
             )
@@ -1334,7 +1387,7 @@ private fun AppearanceStudioSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Font Scale",
+                text = "Размер шрифта",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
             )
@@ -1362,7 +1415,8 @@ private fun AppearanceStudioSection(
 
         Spacer(modifier = Modifier.height(12.dp))
         NetzOutlinedButton(
-            text = "Open Full Appearance Studio",
+            text = "Открыть все настройки оформления",
+            leadingIcon = Icons.Rounded.Tune,
             onClick = onOpenAppearance,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1407,7 +1461,7 @@ private fun BubbleMiniPreview(
                     border = BorderStroke(1.dp, colors.incomingBubbleBorder),
                 ) {
                     Text(
-                        text = "Netz Core active · zero read leaks",
+                        text = "Режим призрака активен · статусы скрыты",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = verticalPad),
@@ -1423,10 +1477,10 @@ private fun BubbleMiniPreview(
                         bottomEnd = tail,
                     ),
                     color = colors.outgoingBubble,
-                    border = BorderStroke(1.dp, colors.outgoingBubbleBorder),
+                    border = BorderStroke(0.5.dp, colors.outgoingBubbleBorder),
                 ) {
                     Text(
-                        text = "Looks sharp. Emerald tuned.",
+                        text = "Выглядит отлично. Плавный изумруд.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = verticalPad),
@@ -1450,17 +1504,17 @@ private fun StorageCacheSection(
 ) {
     val colors = NetzTheme.colors
     NetzSectionCard(
-        title = "Storage & Cache",
-        subtitle = "Local Room database, cached media & auto-pruning",
+        title = "Данные и память",
+        subtitle = "Локальная база, медиа-кэш и автоматическая очистка",
     ) {
         Text(
-            text = "Auto-Clear Old Cache",
+            text = "Автоочистка старого кэша",
             style = MaterialTheme.typography.labelLarge,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Automatically prune old cached media files by age",
+            text = "Автоматически удалять неиспользуемые кэшированные файлы",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
         )
@@ -1485,12 +1539,13 @@ private fun StorageCacheSection(
                     },
                     colors = netzFilterChipColors(),
                     border = netzFilterChipBorder(selected = selected),
+                    modifier = Modifier.netzPressScale(scale = 0.94f),
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        HorizontalDivider(color = colors.border)
+        NetzHairlineDivider()
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(
@@ -1499,13 +1554,15 @@ private fun StorageCacheSection(
         ) {
             CacheStatTile(
                 icon = Icons.Rounded.ChatBubbleOutline,
-                label = "Chats",
+                iconTint = Color(0xFF38BDF8),
+                label = "Чаты",
                 value = stats.cachedChatsCount.toString(),
                 modifier = Modifier.weight(1f),
             )
             CacheStatTile(
                 icon = Icons.Rounded.Message,
-                label = "Messages",
+                iconTint = colors.emerald,
+                label = "Сообщения",
                 value = stats.cachedMessagesCount.toString(),
                 modifier = Modifier.weight(1f),
             )
@@ -1517,13 +1574,15 @@ private fun StorageCacheSection(
         ) {
             CacheStatTile(
                 icon = Icons.Rounded.PeopleOutline,
-                label = "Users",
+                iconTint = Color(0xFFA78BFA),
+                label = "Контакты",
                 value = stats.cachedUsersCount.toString(),
                 modifier = Modifier.weight(1f),
             )
             CacheStatTile(
                 icon = Icons.Rounded.Storage,
-                label = "Media Cache",
+                iconTint = Color(0xFF2DD4BF),
+                label = "Медиа-кэш",
                 value = formatBytes(stats.mediaCacheBytes),
                 modifier = Modifier.weight(1f),
             )
@@ -1536,7 +1595,7 @@ private fun StorageCacheSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             NetzOutlinedButton(
-                text = "Refresh",
+                text = "Обновить",
                 onClick = onRefresh,
                 enabled = !isClearing,
                 modifier = Modifier.weight(1f),
@@ -1546,7 +1605,8 @@ private fun StorageCacheSection(
                 enabled = !isClearing,
                 modifier = Modifier
                     .weight(1.4f)
-                    .height(50.dp),
+                    .height(50.dp)
+                    .netzPressScale(scale = 0.96f, enabled = !isClearing),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.surfaceHighlight,
@@ -1554,7 +1614,7 @@ private fun StorageCacheSection(
                     disabledContainerColor = colors.surfaceElevated,
                     disabledContentColor = colors.textMuted,
                 ),
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
             ) {
                 if (isClearing) {
                     CircularProgressIndicator(
@@ -1572,7 +1632,7 @@ private fun StorageCacheSection(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(
-                    text = "Clear Local Cache",
+                    text = "Очистить кэш",
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1582,7 +1642,8 @@ private fun StorageCacheSection(
 
         Spacer(modifier = Modifier.height(10.dp))
         NetzOutlinedButton(
-            text = "Storage Breakdown & Details",
+            text = "Использование памяти и детали",
+            leadingIcon = Icons.Rounded.Storage,
             onClick = onOpenStorage,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1595,13 +1656,14 @@ private fun CacheStatTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    iconTint: Color = NetzTheme.colors.emerald,
 ) {
     val colors = NetzTheme.colors
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border),
     ) {
         Row(
             modifier = Modifier
@@ -1609,20 +1671,13 @@ private fun CacheStatTile(
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.emeraldSubtle),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.emerald,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = icon,
+                tint = iconTint,
+                size = 34.dp,
+                iconSize = 18.dp,
+                cornerRadius = 10.dp,
+            )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
@@ -1656,31 +1711,45 @@ private fun DangerZoneSection(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = colors.danger.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.35f)),
+        border = BorderStroke(0.5.dp, colors.danger.copy(alpha = 0.35f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
         ) {
-            Text(
-                text = "Session",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Sign out of your Telegram account on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NetzSquircleIcon(
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    tint = colors.danger,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    cornerRadius = 10.dp,
+                )
+                Column {
+                    Text(
+                        text = "Сессия",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Выйти из аккаунта Telegram на этом устройстве.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(14.dp))
             Button(
                 onClick = onSignOutClick,
                 enabled = !isSigningOut,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(50.dp)
+                    .netzPressScale(scale = 0.96f, enabled = !isSigningOut),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.danger.copy(alpha = 0.16f),
@@ -1688,7 +1757,7 @@ private fun DangerZoneSection(
                     disabledContainerColor = colors.surfaceHighlight,
                     disabledContentColor = colors.textMuted,
                 ),
-                border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
+                border = BorderStroke(0.5.dp, colors.danger.copy(alpha = 0.5f)),
             ) {
                 if (isSigningOut) {
                     CircularProgressIndicator(
@@ -1705,7 +1774,7 @@ private fun DangerZoneSection(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Sign Out",
+                    text = "Выйти из аккаунта",
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -1734,7 +1803,7 @@ private fun EditProfileDialog(
         shape = RoundedCornerShape(22.dp),
         title = {
             Text(
-                text = "Edit Profile",
+                text = "Изменить профиль",
                 style = MaterialTheme.typography.titleLarge,
             )
         },
@@ -1743,20 +1812,20 @@ private fun EditProfileDialog(
                 NetzTextField(
                     value = firstName,
                     onValueChange = { firstName = it },
-                    label = "First Name",
+                    label = "Имя",
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 NetzTextField(
                     value = lastName,
                     onValueChange = { lastName = it },
-                    label = "Last Name",
+                    label = "Фамилия",
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 NetzTextField(
                     value = bio,
                     onValueChange = { bio = it },
-                    label = "Bio",
-                    placeholder = "Tell people about yourself",
+                    label = "О себе",
+                    placeholder = "Расскажите немного о себе",
                     singleLine = false,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
@@ -1771,14 +1840,18 @@ private fun EditProfileDialog(
         },
         confirmButton = {
             NetzPrimaryButton(
-                text = "Save",
+                text = "Сохранить",
                 isLoading = isSaving,
                 onClick = { onSave(firstName, lastName, bio) },
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text(text = "Cancel", color = colors.textSecondary)
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSaving,
+                modifier = Modifier.netzPressScale(scale = 0.95f),
+            ) {
+                Text(text = "Отмена", color = colors.textSecondary)
             }
         },
     )
@@ -1814,7 +1887,7 @@ private fun ChatLockPinDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (hasExistingPin) "Manage Chat Lock PIN" else "Set Chat Lock PIN",
+                    text = if (hasExistingPin) "Управление код-паролем" else "Задать код-пароль",
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -1823,9 +1896,9 @@ private fun ChatLockPinDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = if (hasExistingPin) {
-                        "PIN is currently configured ($lockedChatsCount locked chat${if (lockedChatsCount == 1) "" else "s"}). Enter a new 4-digit PIN below or clear it."
+                        "Код-пароль активен (заблокировано: ${NetzRussianFormat.formatChats(lockedChatsCount)}). Введите новый 4-значный код или отключите защиту."
                     } else {
-                        "Create a 4-digit numeric PIN to guard locked chats ($lockedChatsCount currently locked)."
+                        "Создайте 4-значный код-пароль для защиты заблокированных чатов (сейчас: $lockedChatsCount)."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
@@ -1837,7 +1910,7 @@ private fun ChatLockPinDialog(
                         pin = raw.filter { it.isDigit() }.take(SettingsViewModel.CHAT_LOCK_PIN_LENGTH)
                         onClearError()
                     },
-                    label = if (hasExistingPin) "New 4-Digit PIN" else "4-Digit PIN",
+                    label = if (hasExistingPin) "Новый код-пароль (4 цифры)" else "Код-пароль (4 цифры)",
                     placeholder = "••••",
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1849,7 +1922,7 @@ private fun ChatLockPinDialog(
                         confirmPin = raw.filter { it.isDigit() }.take(SettingsViewModel.CHAT_LOCK_PIN_LENGTH)
                         onClearError()
                     },
-                    label = "Confirm PIN",
+                    label = "Повторите код-пароль",
                     placeholder = "••••",
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1866,9 +1939,11 @@ private fun ChatLockPinDialog(
                 if (hasExistingPin) {
                     OutlinedButton(
                         onClick = onClearPin,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netzPressScale(scale = 0.96f),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
+                        border = BorderStroke(0.5.dp, colors.danger.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = colors.danger,
                         ),
@@ -1880,7 +1955,7 @@ private fun ChatLockPinDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Clear PIN",
+                            text = "Удалить код-пароль",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -1889,15 +1964,18 @@ private fun ChatLockPinDialog(
         },
         confirmButton = {
             NetzPrimaryButton(
-                text = if (hasExistingPin) "Update PIN" else "Save PIN",
+                text = if (hasExistingPin) "Обновить код" else "Сохранить код",
                 enabled = pin.length == SettingsViewModel.CHAT_LOCK_PIN_LENGTH &&
                     confirmPin.length == SettingsViewModel.CHAT_LOCK_PIN_LENGTH,
                 onClick = { onSavePin(pin, confirmPin) },
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = colors.textSecondary)
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.netzPressScale(scale = 0.95f),
+            ) {
+                Text(text = "Отмена", color = colors.textSecondary)
             }
         },
     )
@@ -1916,10 +1994,10 @@ private fun ConfirmClearCacheDialog(
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
         shape = RoundedCornerShape(22.dp),
-        title = { Text("Clear Local Cache?") },
+        title = { Text("Очистить кэш?") },
         text = {
             Text(
-                "This will remove ${stats.cachedChatsCount} chats, ${stats.cachedMessagesCount} messages, ${stats.cachedUsersCount} users, and ${formatBytes(stats.mediaCacheBytes)} of cached media from local storage. Your cloud chats remain safe.",
+                "Будет удалено из локальной памяти: ${NetzRussianFormat.formatChats(stats.cachedChatsCount)}, ${NetzRussianFormat.formatMessages(stats.cachedMessagesCount)}, ${NetzRussianFormat.formatUsers(stats.cachedUsersCount)} и ${formatBytes(stats.mediaCacheBytes)} медиафайлов. Облачные чаты Telegram останутся в сохранности.",
             )
         },
         confirmButton = {
@@ -1930,13 +2008,17 @@ private fun ConfirmClearCacheDialog(
                     contentColor = Color(0xFF031A12),
                 ),
                 shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.netzPressScale(scale = 0.95f),
             ) {
-                Text("Clear")
+                Text("Очистить")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.textSecondary)
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.netzPressScale(scale = 0.95f),
+            ) {
+                Text("Отмена", color = colors.textSecondary)
             }
         },
     )
@@ -1954,9 +2036,9 @@ private fun ConfirmSignOutDialog(
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
         shape = RoundedCornerShape(22.dp),
-        title = { Text("Sign Out?") },
+        title = { Text("Выйти из аккаунта?") },
         text = {
-            Text("Are you sure you want to sign out of Netzgram on this device?")
+            Text("Вы уверены, что хотите выйти из Netzgram на этом устройстве?")
         },
         confirmButton = {
             Button(
@@ -1966,13 +2048,17 @@ private fun ConfirmSignOutDialog(
                     contentColor = Color.White,
                 ),
                 shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.netzPressScale(scale = 0.95f),
             ) {
-                Text("Sign Out")
+                Text("Выйти")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.textSecondary)
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.netzPressScale(scale = 0.95f),
+            ) {
+                Text("Отмена", color = colors.textSecondary)
             }
         },
     )
@@ -2012,20 +2098,20 @@ private fun categoryIcon(category: NetzCoreCategory): ImageVector = when (catego
     NetzCoreCategory.EXPERIMENTAL -> Icons.Rounded.Science
 }
 
+private fun categoryAccentColor(
+    category: NetzCoreCategory,
+    colors: com.netzgram.core.designsystem.NetzExtendedColors,
+): Color = when (category) {
+    NetzCoreCategory.STEALTH -> colors.neonMint
+    NetzCoreCategory.PRIVACY -> Color(0xFF38BDF8)
+    NetzCoreCategory.ARCHIVE -> Color(0xFFF59E0B)
+    NetzCoreCategory.NETWORK -> Color(0xFFA78BFA)
+    NetzCoreCategory.EXPERIMENTAL -> Color(0xFFFB7185)
+}
+
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = 1024.0
-    val mb = kb * 1024.0
-    val gb = mb * 1024.0
-    return when {
-        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
-        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
-        bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
-        else -> "$bytes B"
-    }
-}
+private fun formatBytes(bytes: Long): String = NetzRussianFormat.formatBytes(bytes)

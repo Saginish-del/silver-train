@@ -145,11 +145,11 @@ class NetzCoreRegistryImpl(
     private class GhostReadInterceptor : NetzCoreInterceptor {
         override val descriptor = NetzCoreFeatureDescriptor(
             id = NetzCoreFeatureIds.GHOST_READ_MODE,
-            title = "Ghost Read Mode",
-            description = "Read incoming messages without sending read receipts to Telegram servers.",
+            title = "Не читать сообщения",
+            description = "Открывайте чаты и читайте входящие без отправки статуса «Прочитано».",
             category = NetzCoreCategory.STEALTH,
             isAvailable = true,
-            badge = "STEALTH",
+            badge = "ПРИЗРАК",
         )
 
         override suspend fun onBeforeSendReadReceipt(
@@ -162,11 +162,11 @@ class NetzCoreRegistryImpl(
     private class SilentTypingInterceptor : NetzCoreInterceptor {
         override val descriptor = NetzCoreFeatureDescriptor(
             id = NetzCoreFeatureIds.SILENT_TYPING,
-            title = "Silent Typing",
-            description = "Hide typing, recording, and upload status indicators from other users.",
+            title = "Скрывать набор текста",
+            description = "Собеседники не увидят статусы «печатает...», записи голосовых и отправки файлов.",
             category = NetzCoreCategory.PRIVACY,
             isAvailable = true,
-            badge = "PRIVACY",
+            badge = "ПРИВАТНОСТЬ",
         )
 
         override suspend fun onBeforeSendTypingAction(
@@ -178,11 +178,11 @@ class NetzCoreRegistryImpl(
     private class AntiDeleteVaultInterceptor : NetzCoreInterceptor {
         override val descriptor = NetzCoreFeatureDescriptor(
             id = NetzCoreFeatureIds.ANTI_DELETE_VAULT,
-            title = "Anti-Delete Vault",
-            description = "Preserve remotely deleted messages in the local Room archive.",
+            title = "Сейф сообщений",
+            description = "Сохраняет удалённые собеседником и изменённые сообщения в локальном архиве.",
             category = NetzCoreCategory.ARCHIVE,
             isAvailable = true,
-            badge = "VAULT",
+            badge = "СЕЙФ",
         )
 
         override suspend fun onBeforeProcessRemoteDelete(
@@ -195,11 +195,11 @@ class NetzCoreRegistryImpl(
     private class GhostOnlineInterceptor : NetzCoreInterceptor {
         override val descriptor = NetzCoreFeatureDescriptor(
             id = NetzCoreFeatureIds.GHOST_ONLINE,
-            title = "Ghost Online (Freeze)",
-            description = "Freeze your online presence and suppress sending active status to Telegram servers.",
+            title = "Скрыть статус «в сети»",
+            description = "Замораживает онлайн-статус и не отправляет активность на серверы Telegram.",
             category = NetzCoreCategory.STEALTH,
             isAvailable = true,
-            badge = "GHOST",
+            badge = "ПРИЗРАК",
         )
 
         override suspend fun onBeforeSendOnlineStatus(enabled: Boolean): Boolean = !enabled
@@ -208,11 +208,11 @@ class NetzCoreRegistryImpl(
     private class HideViewCountsInterceptor : NetzCoreInterceptor {
         override val descriptor = NetzCoreFeatureDescriptor(
             id = NetzCoreFeatureIds.HIDE_VIEW_COUNTS,
-            title = "Hide Post & Story Views",
-            description = "Suppress sending channel post view counts and story read acknowledgements.",
+            title = "Скрывать просмотры",
+            description = "Не отправляет отметки о просмотре публикаций в каналах и историй.",
             category = NetzCoreCategory.PRIVACY,
             isAvailable = true,
-            badge = "STEALTH",
+            badge = "ПРИВАТНОСТЬ",
         )
 
         override suspend fun onBeforeMarkPostViewed(

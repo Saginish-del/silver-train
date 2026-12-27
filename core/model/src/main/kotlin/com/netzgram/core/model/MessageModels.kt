@@ -325,24 +325,24 @@ sealed interface MessageBody {
 
 fun MessageBody.toPreviewText(): String = when (this) {
     is MessageBody.Text -> text
-    is MessageBody.Photo -> if (photo.caption.isNotBlank()) "Photo: ${photo.caption}" else "Photo"
-    is MessageBody.Document -> if (document.caption.isNotBlank()) "${document.fileName}: ${document.caption}" else "File: ${document.fileName}"
-    is MessageBody.Video -> if (caption.isNotBlank()) "Video: $caption" else "Video"
-    is MessageBody.VideoNote -> "Video message"
-    is MessageBody.Voice -> if (caption.isNotBlank()) "Voice: $caption" else "Voice message"
-    is MessageBody.Audio -> listOf(performer, title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "Audio" }
-    is MessageBody.Sticker -> if (emoji.isNotBlank()) "$emoji Sticker" else "Sticker"
+    is MessageBody.Photo -> if (photo.caption.isNotBlank()) "Фото: ${photo.caption}" else "Фото"
+    is MessageBody.Document -> if (document.caption.isNotBlank()) "${document.fileName}: ${document.caption}" else "Файл: ${document.fileName}"
+    is MessageBody.Video -> if (caption.isNotBlank()) "Видео: $caption" else "Видео"
+    is MessageBody.VideoNote -> "Видеосообщение"
+    is MessageBody.Voice -> if (caption.isNotBlank()) "Голосовое: $caption" else "Голосовое сообщение"
+    is MessageBody.Audio -> listOf(performer, title).filter { it.isNotBlank() }.joinToString(" — ").ifBlank { "Аудио" }
+    is MessageBody.Sticker -> if (emoji.isNotBlank()) "$emoji Стикер" else "Стикер"
     is MessageBody.Animation -> if (caption.isNotBlank()) "GIF: $caption" else "GIF"
     is MessageBody.Poll -> "📊 $question"
-    is MessageBody.Contact -> "👤 ${fullName}"
-    is MessageBody.Location -> if (title.isNotBlank()) "📍 $title" else "📍 Location"
+    is MessageBody.Contact -> "👤 $fullName"
+    is MessageBody.Location -> if (title.isNotBlank()) "📍 $title" else "📍 Геопозиция"
     is MessageBody.Dice -> if (value > 0) "$emoji $value" else emoji
     is MessageBody.Call -> {
-        val label = if (isVideo) "Video call" else "Voice call"
+        val label = if (isVideo) "Видеозвонок" else "Звонок"
         when {
-            isMissed -> "Missed $label"
-            isDeclined -> "Declined $label"
-            durationSec > 0 -> "$label (${durationSec}s)"
+            isMissed -> if (isVideo) "Пропущенный видеозвонок" else "Пропущенный звонок"
+            isDeclined -> if (isVideo) "Отклонённый видеозвонок" else "Отклонённый звонок"
+            durationSec > 0 -> "$label (${durationSec} с)"
             else -> label
         }
     }

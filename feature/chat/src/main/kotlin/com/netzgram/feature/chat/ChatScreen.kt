@@ -12,14 +12,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -133,9 +136,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -144,21 +150,28 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.netzgram.core.designsystem.NetzAnimatedCounter
 import com.netzgram.core.designsystem.NetzAvatar
-import com.netzgram.core.designsystem.NetzChatMessagesShimmer
-import com.netzgram.core.designsystem.NetzEmptyState
-import com.netzgram.core.designsystem.NetzErrorBanner
-import com.netzgram.core.designsystem.NetzMessageBubble
-import com.netzgram.core.designsystem.NetzMonoFontFamily
 import com.netzgram.core.designsystem.NetzCallCard
+import com.netzgram.core.designsystem.NetzChatMessagesShimmer
 import com.netzgram.core.designsystem.NetzContactCard
 import com.netzgram.core.designsystem.NetzDiceCard
+import com.netzgram.core.designsystem.NetzEmptyState
+import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzLinkPreviewCard
 import com.netzgram.core.designsystem.NetzLocationCard
+import com.netzgram.core.designsystem.NetzMessageBubble
+import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
 import com.netzgram.core.designsystem.NetzPollCard
 import com.netzgram.core.designsystem.NetzRichText
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzServicePill
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.NetzTypingDots
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMemberInfo
@@ -328,7 +341,7 @@ fun ChatScreen(
                                 AudioPlaybackMetadataStore.updateWithSource(
                                     meta = AudioTrackMeta(
                                         messageId = nextVoiceMsg.id,
-                                        title = "Voice message",
+                                        title = "Голосовое сообщение",
                                         subtitle = "",
                                         isMusic = false,
                                         chatId = nextVoiceMsg.chatId,
@@ -368,7 +381,7 @@ fun ChatScreen(
                 }
             }
         } else {
-            Toast.makeText(context, "Microphone permission is required for voice messages", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Нужен доступ к микрофону для записи голосовых", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -395,6 +408,23 @@ fun ChatScreen(
     val isScrolledUp by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 2
+        }
+    }
+
+    val floatingDateLabel by remember(timelineItems) {
+        derivedStateOf {
+            val topVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                ?: return@derivedStateOf ""
+            timelineItems.getOrNull(topVisibleIndex)?.dateLabel.orEmpty()
+        }
+    }
+    var showFloatingDate by remember { mutableStateOf(false) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            showFloatingDate = true
+        } else {
+            delay(1500L)
+            showFloatingDate = false
         }
     }
 
@@ -548,8 +578,8 @@ fun ChatScreen(
     }
     val onMentionClickStable: (String) -> Unit = remember(context) {
         { mention ->
-            copyTextToClipboard(context, "Mention", mention)
-            Toast.makeText(context, "Copied $mention", Toast.LENGTH_SHORT).show()
+            copyTextToClipboard(context, "Упоминание", mention)
+            Toast.makeText(context, "Скопировано: $mention", Toast.LENGTH_SHORT).show()
         }
     }
     val onHashtagClickStable: (String) -> Unit = remember(viewModel) {
@@ -583,10 +613,10 @@ fun ChatScreen(
                             android.net.Uri.parse(targetUrl),
                         )
                         runCatching { context.startActivity(intent) }.onFailure {
-                            Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
                         }
                     } else {
-                        Toast.makeText(context, "Unsupported link scheme", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Неподдерживаемый формат ссылки", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -623,8 +653,8 @@ fun ChatScreen(
                     val plain = msg.body.toPlainText().trim()
                     if (plain.isNotEmpty()) {
                         {
-                            copyTextToClipboard(context, "Message", plain)
-                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            copyTextToClipboard(context, "Сообщение", plain)
+                            Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
                         }
                     } else {
                         null
@@ -664,15 +694,15 @@ fun ChatScreen(
                             .mapNotNull { it.body.toPlainText().trim().takeIf(String::isNotEmpty) }
                             .joinToString("\n\n")
                         if (combined.isNotBlank()) {
-                            copyTextToClipboard(context, "Messages", combined)
+                            copyTextToClipboard(context, "Сообщения", combined)
                             Toast.makeText(
                                 context,
-                                "Copied ${selectedIds.size} ${if (selectedIds.size == 1) "message" else "messages"}",
+                                "Скопировано: ${NetzRussianFormat.formatMessages(selectedIds.size)}",
                                 Toast.LENGTH_SHORT,
                             ).show()
                             viewModel.clearSelection()
                         } else {
-                            Toast.makeText(context, "No text to copy", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Нет текста для копирования", Toast.LENGTH_SHORT).show()
                         }
                     },
                     onDelete = {
@@ -713,8 +743,8 @@ fun ChatScreen(
         val activePinned = uiState.activePinnedMessage
         AnimatedVisibility(
             visible = !uiState.isSelectionMode && !uiState.searchState.isActive && activePinned != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
         ) {
             if (activePinned != null) {
                 PinnedMessageBanner(
@@ -733,8 +763,8 @@ fun ChatScreen(
                 !uiState.isSelectionMode &&
                 !uiState.searchState.isActive &&
                 uiState.hasTranslatableMessages,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
         ) {
             AutoTranslateChatBanner(
                 isTranslating = uiState.isTranslatingChat,
@@ -747,8 +777,8 @@ fun ChatScreen(
 
         AnimatedVisibility(
             visible = !uiState.errorMessage.isNullOrBlank(),
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
         ) {
             NetzErrorBanner(
                 message = uiState.errorMessage.orEmpty(),
@@ -770,8 +800,8 @@ fun ChatScreen(
                 !uiState.isInitialLoading && timelineItems.isEmpty() -> {
                     NetzEmptyState(
                         icon = Icons.Rounded.Forum,
-                        title = "No messages yet",
-                        subtitle = "Start the conversation in ${uiState.chat?.title ?: "this chat"}.",
+                        title = "Сообщений пока нет",
+                        subtitle = "Начните общение в чате «${uiState.chat?.title ?: "этом чате"}».",
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
@@ -802,6 +832,14 @@ fun ChatScreen(
                                     val isHighlighted = highlightedMessageId == message.id
                                     val isSelected = message.id in uiState.selectedMessageIds
                                     val isFrameless = (message.body as? MessageBody.Sticker)?.format == StickerFormat.WEBP
+                                    val isMediaOverlayMeta = when (val b = message.body) {
+                                        is MessageBody.Photo -> b.photo.caption.isBlank()
+                                        is MessageBody.Video -> b.caption.isBlank()
+                                        is MessageBody.Animation -> b.caption.isBlank()
+                                        is MessageBody.VideoNote -> true
+                                        else -> false
+                                    }
+                                    val isHighlightedForMenu = selectedMessageForActions?.id == message.id
                                     val highlightBg by animateColorAsState(
                                         targetValue = if (isHighlighted) {
                                             colors.emerald.copy(alpha = 0.2f)
@@ -892,6 +930,9 @@ fun ChatScreen(
                                                 canOpenComments = message.canOpenComments,
                                                 onCommentsClick = onCommentsClick,
                                                 isFrameless = isFrameless,
+                                                isMediaOverlayMeta = isMediaOverlayMeta,
+                                                groupPosition = item.groupPosition,
+                                                isHighlightedForMenu = isHighlightedForMenu,
                                                 isSelected = isSelected,
                                                 modifier = bubbleModifier,
                                             ) {
@@ -953,6 +994,8 @@ fun ChatScreen(
                                                     size = 28.dp,
                                                     modifier = Modifier.padding(bottom = 4.dp),
                                                 )
+                                            } else if (isGroupChat && !message.isOutgoing && message.body !is MessageBody.Service) {
+                                                Spacer(modifier = Modifier.width(if (uiState.isSelectionMode) 34.dp else 38.dp))
                                             }
                                             bubble(Modifier.weight(1f))
                                         }
@@ -1083,6 +1126,9 @@ fun ChatScreen(
                                                 canOpenComments = commentsSource.canOpenComments,
                                                 onCommentsClick = onCommentsClick,
                                                 isFrameless = false,
+                                                isMediaOverlayMeta = albumCaption.isBlank(),
+                                                groupPosition = item.groupPosition,
+                                                isHighlightedForMenu = selectedMessageForActions?.id in albumIds,
                                                 isSelected = isSelected,
                                                 modifier = bubbleModifier,
                                             ) {
@@ -1136,6 +1182,8 @@ fun ChatScreen(
                                                     size = 28.dp,
                                                     modifier = Modifier.padding(bottom = 4.dp),
                                                 )
+                                            } else if (isGroupChat && !primary.isOutgoing) {
+                                                Spacer(modifier = Modifier.width(if (uiState.isSelectionMode) 34.dp else 38.dp))
                                             }
                                             bubble(Modifier.weight(1f))
                                         }
@@ -1174,11 +1222,41 @@ fun ChatScreen(
                 }
             }
 
+            // Floating Date Header Pill (appears on scroll, fades after ~1.5s idle)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showFloatingDate && floatingDateLabel.isNotBlank() && timelineItems.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = NetzMotion.SmoothFloatSpec,
+                ),
+                exit = fadeOut(tween(260)) + scaleOut(
+                    targetScale = 0.94f,
+                    animationSpec = NetzMotion.SnappyFloatSpec,
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.obsidianBg.copy(alpha = 0.84f),
+                    border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
+                    shadowElevation = 4.dp,
+                ) {
+                    Text(
+                        text = floatingDateLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
             // Scroll to bottom FAB with New Messages Badge (↓ N)
             androidx.compose.animation.AnimatedVisibility(
                 visible = isScrolledUp && timelineItems.isNotEmpty(),
-                enter = scaleIn() + fadeIn(),
-                exit = scaleOut() + fadeOut(),
+                enter = NetzMotion.popEnter(),
+                exit = NetzMotion.popExit(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 14.dp),
@@ -1186,10 +1264,12 @@ fun ChatScreen(
                 Box(contentAlignment = Alignment.TopCenter) {
                     Surface(
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.7f)),
-                        color = colors.surfaceElevated,
+                        border = BorderStroke(0.75.dp, colors.emerald.copy(alpha = 0.7f)),
+                        color = colors.surfaceElevated.copy(alpha = 0.96f),
                         shadowElevation = 6.dp,
-                        modifier = Modifier.padding(top = if (newMessagesWhileScrolledUp > 0) 10.dp else 0.dp),
+                        modifier = Modifier
+                            .padding(top = if (newMessagesWhileScrolledUp > 0) 10.dp else 0.dp)
+                            .netzPressScale(scale = 0.92f),
                     ) {
                         FloatingActionButton(
                             onClick = {
@@ -1204,30 +1284,44 @@ fun ChatScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Scroll to bottom",
+                                contentDescription = "Вниз",
                                 modifier = Modifier.size(24.dp),
                             )
                         }
                     }
 
                     if (newMessagesWhileScrolledUp > 0) {
-                        val badgeLabel = if (newMessagesWhileScrolledUp > 99) "99+" else newMessagesWhileScrolledUp.toString()
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = colors.emerald,
                             border = BorderStroke(1.dp, colors.obsidianBg),
                             modifier = Modifier.offset(y = (-2).dp),
                         ) {
-                            Text(
-                                text = "↓ $badgeLabel",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = NetzMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                ),
-                                color = Color(0xFF031A12),
+                            Row(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "↓",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = NetzMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                    ),
+                                    color = Color(0xFF031A12),
+                                )
+                                NetzAnimatedCounter(
+                                    count = newMessagesWhileScrolledUp,
+                                    maxDisplay = 99,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = NetzMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                    ),
+                                    color = Color(0xFF031A12),
+                                )
+                            }
                         }
                     }
                 }
@@ -1241,8 +1335,8 @@ fun ChatScreen(
                     uiState.editingMessage == null &&
                     isGroupChat &&
                     mentionQuery != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = NetzMotion.panelEnter(),
+                exit = NetzMotion.panelExit(),
             ) {
                 if (mentionQuery != null) {
                     MentionAutocompletePanel(
@@ -1261,8 +1355,8 @@ fun ChatScreen(
                     uiState.editingMessage == null &&
                     botCommandQuery != null &&
                     uiState.botCommands.isNotEmpty(),
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = NetzMotion.panelEnter(),
+                exit = NetzMotion.panelExit(),
             ) {
                 if (botCommandQuery != null && uiState.botCommands.isNotEmpty()) {
                     BotCommandsPanel(
@@ -1341,8 +1435,8 @@ fun ChatScreen(
 
             AnimatedVisibility(
                 visible = showStickerDrawer && !recordingState.isRecording,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = NetzMotion.panelEnter(),
+                exit = NetzMotion.panelExit(),
             ) {
                 Box(
                     modifier = Modifier
@@ -1390,7 +1484,7 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.AutoMirrored.Rounded.Reply,
-                        label = "Reply",
+                        label = "Ответить",
                         tint = colors.textPrimary,
                         onClick = {
                             viewModel.startReply(target)
@@ -1403,11 +1497,11 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.Rounded.ContentCopy,
-                        label = "Copy text",
+                        label = "Копировать",
                         tint = colors.textPrimary,
                         onClick = {
-                            copyTextToClipboard(context, "Message", copyableText)
-                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            copyTextToClipboard(context, "Сообщение", copyableText)
+                            Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
                             selectedMessageForActions = null
                         },
                     ),
@@ -1417,7 +1511,7 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.Rounded.Translate,
-                        label = "Translate",
+                        label = "Перевести",
                         tint = colors.emerald,
                         onClick = {
                             viewModel.translateMessage(target)
@@ -1429,7 +1523,7 @@ fun ChatScreen(
             add(
                 MessageActionEntry(
                     icon = Icons.Rounded.Forward,
-                    label = "Forward",
+                    label = "Переслать",
                     tint = colors.textPrimary,
                     onClick = {
                         viewModel.openForwardPicker(groupIds, hideSenderByDefault = false)
@@ -1440,7 +1534,7 @@ fun ChatScreen(
             add(
                 MessageActionEntry(
                     icon = Icons.Rounded.PushPin,
-                    label = if (isPinned) "Unpin" else "Pin",
+                    label = if (isPinned) "Открепить" else "Закрепить",
                     tint = colors.textPrimary,
                     onClick = {
                         if (isPinned) viewModel.unpinMessage(target.id) else viewModel.pinMessage(target.id)
@@ -1451,7 +1545,7 @@ fun ChatScreen(
             add(
                 MessageActionEntry(
                     icon = Icons.Rounded.SelectAll,
-                    label = "Select",
+                    label = "Выбрать",
                     tint = colors.textPrimary,
                     onClick = {
                         viewModel.enterSelectionMode(groupIds)
@@ -1463,7 +1557,7 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.Rounded.Edit,
-                        label = "Edit",
+                        label = "Изменить",
                         tint = colors.textPrimary,
                         onClick = {
                             viewModel.startEdit(target)
@@ -1476,7 +1570,7 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.Rounded.History,
-                        label = "Edit history",
+                        label = "История изменений",
                         tint = colors.emerald,
                         onClick = {
                             viewModel.openEditHistory(target)
@@ -1488,7 +1582,7 @@ fun ChatScreen(
             add(
                 MessageActionEntry(
                     icon = Icons.Rounded.Info,
-                    label = "Details",
+                    label = "Сведения",
                     tint = colors.textSecondary,
                     onClick = {
                         viewModel.openMessageDetails(target)
@@ -1500,7 +1594,7 @@ fun ChatScreen(
                 add(
                     MessageActionEntry(
                         icon = Icons.Rounded.DeleteOutline,
-                        label = "Delete",
+                        label = "Удалить",
                         tint = colors.danger,
                         onClick = {
                             revokeForAllChecked = true
@@ -1525,7 +1619,8 @@ fun ChatScreen(
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),
             ) {
-                // Quick reactions row
+                // Quick reactions row with staggered spring cascade
+                val reactionHaptic = LocalHapticFeedback.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1534,22 +1629,45 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    QUICK_REACTION_EMOJIS.forEach { emoji ->
+                    QUICK_REACTION_EMOJIS.forEachIndexed { idx, emoji ->
                         val isChosen = target.reactions.any { it.emoji == emoji && it.isChosen }
+                        var revealed by remember(target.id, emoji) { mutableStateOf(false) }
+                        LaunchedEffect(target.id, emoji) {
+                            delay(idx * 26L)
+                            revealed = true
+                        }
+                        val popScale by animateFloatAsState(
+                            targetValue = if (revealed) 1f else 0.45f,
+                            animationSpec = NetzMotion.BouncyFloatSpec,
+                            label = "reaction_cascade_scale_$idx",
+                        )
+                        val popAlpha by animateFloatAsState(
+                            targetValue = if (revealed) 1f else 0f,
+                            animationSpec = tween(140),
+                            label = "reaction_cascade_alpha_$idx",
+                        )
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
+                                .graphicsLayer {
+                                    scaleX = popScale
+                                    scaleY = popScale
+                                    alpha = popAlpha
+                                    translationY = (1f - popScale) * 14f
+                                }
+                                .netzPressScale(scale = 0.86f, haptic = false)
                                 .clip(CircleShape)
                                 .background(
                                     if (isChosen) colors.emerald.copy(alpha = 0.24f)
                                     else colors.surfaceElevated,
                                 )
                                 .border(
-                                    width = if (isChosen) 1.5.dp else 1.dp,
+                                    width = if (isChosen) 1.5.dp else 0.75.dp,
                                     color = if (isChosen) colors.neonMint else colors.border,
                                     shape = CircleShape,
                                 )
                                 .clickable {
+                                    reactionHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.toggleReaction(
                                         messageId = target.id,
                                         emoji = emoji,
@@ -1695,12 +1813,12 @@ fun ChatScreen(
             titleContentColor = colors.textPrimary,
             textContentColor = colors.textSecondary,
             title = {
-                Text(if (count == 1) "Delete message?" else "Delete $count messages?")
+                Text(if (count == 1) "Удалить сообщение?" else "Удалить ${NetzRussianFormat.formatMessages(count)}?")
             },
             text = {
                 Column {
                     Text(
-                        text = "This action cannot be undone once confirmed.",
+                        text = "После подтверждения это действие нельзя будет отменить.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1723,7 +1841,7 @@ fun ChatScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Delete for everyone",
+                            text = "Удалить для всех",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textPrimary,
                         )
@@ -1731,8 +1849,11 @@ fun ChatScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmMessageIds = null }) {
-                    Text("Cancel", color = colors.textSecondary)
+                TextButton(
+                    onClick = { deleteConfirmMessageIds = null },
+                    modifier = Modifier.netzPressScale(scale = 0.95f),
+                ) {
+                    Text("Отмена", color = colors.textSecondary)
                 }
             },
             confirmButton = {
@@ -1746,8 +1867,9 @@ fun ChatScreen(
                         contentColor = Color.White,
                     ),
                     shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.netzPressScale(scale = 0.95f),
                 ) {
-                    Text("Delete")
+                    Text("Удалить")
                 }
             },
         )
@@ -1826,7 +1948,7 @@ private fun SelectionCheckboxIndicator(
         if (isSelected) {
             Icon(
                 imageVector = Icons.Rounded.Check,
-                contentDescription = "Selected",
+                contentDescription = "Выбрано",
                 tint = Color(0xFF031A12),
                 modifier = Modifier.size(14.dp),
             )
@@ -1845,7 +1967,7 @@ private fun SelectionTopBar(
 ) {
     val colors = NetzTheme.colors
     Surface(
-        color = colors.surface,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
@@ -1856,15 +1978,18 @@ private fun SelectionTopBar(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close selection",
+                        contentDescription = "Отменить выбор",
                         tint = colors.textPrimary,
                     )
                 }
-                Text(
-                    text = "$selectedCount",
+                NetzAnimatedCounter(
+                    count = selectedCount,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = NetzMonoFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -1874,18 +1999,22 @@ private fun SelectionTopBar(
                 )
                 Spacer(modifier = Modifier.weight(1f))
 
-                IconButton(onClick = onForward) {
+                IconButton(
+                    onClick = onForward,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Forward,
-                        contentDescription = "Forward",
+                        contentDescription = "Переслать",
                         tint = colors.emerald,
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = colors.emeraldSubtle,
-                    border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f)),
+                    border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.5f)),
                     modifier = Modifier
+                        .netzPressScale(scale = 0.94f)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onForwardNoAuthor),
                 ) {
@@ -1895,34 +2024,40 @@ private fun SelectionTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = "Copy (No Author)",
+                            contentDescription = "Переслать без автора",
                             tint = colors.neonMint,
                             modifier = Modifier.size(15.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "No Author",
+                            text = "Без автора",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.neonMint,
                         )
                     }
                 }
-                IconButton(onClick = onCopyPlainText) {
+                IconButton(
+                    onClick = onCopyPlainText,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy text",
+                        contentDescription = "Копировать",
                         tint = colors.textPrimary,
                     )
                 }
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete selected",
+                        contentDescription = "Удалить выбранные",
                         tint = colors.danger,
                     )
                 }
             }
-            HorizontalDivider(thickness = 0.75.dp, color = colors.emerald.copy(alpha = 0.4f))
+            NetzHairlineDivider(color = colors.emerald.copy(alpha = 0.4f))
         }
     }
 }
@@ -1944,7 +2079,7 @@ private fun InChatSearchBar(
     val canGoNewer = hasResults && searchState.currentResultIndex > 0
 
     Surface(
-        color = colors.surface,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
@@ -1955,10 +2090,13 @@ private fun InChatSearchBar(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Close search",
+                        contentDescription = "Закрыть поиск",
                         tint = colors.textPrimary,
                     )
                 }
@@ -1968,13 +2106,13 @@ private fun InChatSearchBar(
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.surfaceElevated)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, colors.border, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (searchState.query.isEmpty()) {
                         Text(
-                            text = "Search messages…",
+                            text = "Поиск сообщений…",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted,
                             maxLines = 1,
@@ -2020,22 +2158,26 @@ private fun InChatSearchBar(
                 IconButton(
                     onClick = onPrevMatch,
                     enabled = canGoOlder,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .netzPressScale(scale = 0.92f, enabled = canGoOlder),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "Older match",
+                        contentDescription = "Предыдущее совпадение",
                         tint = if (canGoOlder) colors.textPrimary else colors.textMuted,
                     )
                 }
                 IconButton(
                     onClick = onNextMatch,
                     enabled = canGoNewer,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .netzPressScale(scale = 0.92f, enabled = canGoNewer),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Newer match",
+                        contentDescription = "Следующее совпадение",
                         tint = if (canGoNewer) colors.textPrimary else colors.textMuted,
                     )
                 }
@@ -2054,10 +2196,11 @@ private fun InChatSearchBar(
                         shape = RoundedCornerShape(999.dp),
                         color = if (member != null) colors.emeraldSubtle else colors.surfaceElevated,
                         border = BorderStroke(
-                            width = 1.dp,
+                            width = 0.5.dp,
                             color = if (member != null) colors.emerald.copy(alpha = 0.6f) else colors.border,
                         ),
                         modifier = Modifier
+                            .netzPressScale(scale = 0.95f)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable(onClick = onOpenMemberFilter),
                     ) {
@@ -2073,7 +2216,7 @@ private fun InChatSearchBar(
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = member?.displayName ?: "By Member",
+                                text = member?.displayName ?: "От участника",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (member != null) colors.neonMint else colors.textPrimary,
                                 maxLines = 1,
@@ -2083,7 +2226,7 @@ private fun InChatSearchBar(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear member filter",
+                                    contentDescription = "Сбросить фильтр",
                                     tint = colors.textSecondary,
                                     modifier = Modifier
                                         .size(14.dp)
@@ -2095,7 +2238,7 @@ private fun InChatSearchBar(
                 }
             }
 
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
         }
     }
 }
@@ -2109,9 +2252,10 @@ private fun PinnedMessageBanner(
 ) {
     val colors = NetzTheme.colors
     Surface(
-        color = colors.surfaceElevated,
+        color = netzTranslucentBarColor(alpha = 0.92f),
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.99f)
             .clickable(onClick = onClick),
     ) {
         Column {
@@ -2131,9 +2275,9 @@ private fun PinnedMessageBanner(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     val headerText = if (totalCount > 1) {
-                        "Pinned Message ${currentIndex.coerceIn(0, totalCount - 1) + 1}/$totalCount"
+                        "Закреплённое сообщение ${currentIndex.coerceIn(0, totalCount - 1) + 1}/$totalCount"
                     } else {
-                        "Pinned Message"
+                        "Закреплённое сообщение"
                     }
                     Text(
                         text = headerText,
@@ -2154,12 +2298,12 @@ private fun PinnedMessageBanner(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
-                    contentDescription = "Pinned",
+                    contentDescription = "Закреплено",
                     tint = colors.emerald,
                     modifier = Modifier.size(16.dp),
                 )
             }
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
         }
     }
 }
@@ -2187,7 +2331,7 @@ private fun MessageTranslationSection(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Translating…",
+                text = "Переводим…",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.neonMint,
             )
@@ -2197,7 +2341,7 @@ private fun MessageTranslationSection(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = colors.emeraldSubtle,
-            border = BorderStroke(0.75.dp, colors.emerald.copy(alpha = 0.45f)),
+            border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)) {
@@ -2215,7 +2359,7 @@ private fun MessageTranslationSection(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Translated",
+                            text = "Перевод",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.neonMint,
@@ -2224,7 +2368,7 @@ private fun MessageTranslationSection(
                     }
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close translation",
+                        contentDescription = "Скрыть перевод",
                         tint = colors.textSecondary,
                         modifier = Modifier
                             .size(15.dp)
@@ -2252,8 +2396,9 @@ private fun CompactActionGridTile(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(0.75.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border),
         modifier = modifier
+            .netzPressScale(scale = 0.96f)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = entry.onClick),
     ) {
@@ -2413,7 +2558,7 @@ private fun AlbumMediaTile(
                 imageRequest != null -> {
                     AsyncImage(
                         model = imageRequest,
-                        contentDescription = if (isVideo) "Album video" else "Album photo",
+                        contentDescription = if (isVideo) "Видео из альбома" else "Фото из альбома",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -2453,7 +2598,7 @@ private fun AlbumMediaTile(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play video",
+                        contentDescription = "Воспроизвести видео",
                         tint = colors.neonMint,
                         modifier = Modifier.size(22.dp),
                     )
@@ -2542,15 +2687,15 @@ private fun ForwardTargetPickerBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (forwardSheet.messageIds.size == 1) {
-                            "Forward Message"
+                            "Переслать сообщение"
                         } else {
-                            "Forward ${forwardSheet.messageIds.size} Messages"
+                            "Переслать ${NetzRussianFormat.formatMessages(forwardSheet.messageIds.size)}"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = "Choose destination chat",
+                        text = "Выберите чат получателя",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -2558,7 +2703,7 @@ private fun ForwardTargetPickerBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                     )
                 }
@@ -2571,11 +2716,12 @@ private fun ForwardTargetPickerBottomSheet(
                 shape = RoundedCornerShape(14.dp),
                 color = if (hideSender) colors.emeraldSubtle else colors.surfaceElevated,
                 border = BorderStroke(
-                    width = 1.dp,
+                    width = 0.5.dp,
                     color = if (hideSender) colors.emerald.copy(alpha = 0.55f) else colors.border,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .netzPressScale(scale = 0.98f)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { hideSender = !hideSender },
             ) {
@@ -2594,12 +2740,12 @@ private fun ForwardTargetPickerBottomSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Hide sender (Send as copy)",
+                            text = "Скрыть автора (отправить копией)",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "Remove forwarded author header",
+                            text = "Убрать заголовок «Переслано от»",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
                         )
@@ -2624,7 +2770,7 @@ private fun ForwardTargetPickerBottomSheet(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -2643,7 +2789,7 @@ private fun ForwardTargetPickerBottomSheet(
                     Box(modifier = Modifier.weight(1f)) {
                         if (filterQuery.isEmpty()) {
                             Text(
-                                text = "Filter chats…",
+                                text = "Поиск чатов…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textMuted,
                             )
@@ -2660,7 +2806,7 @@ private fun ForwardTargetPickerBottomSheet(
                     if (filterQuery.isNotEmpty()) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear",
+                            contentDescription = "Очистить",
                             tint = colors.textMuted,
                             modifier = Modifier
                                 .size(16.dp)
@@ -2689,7 +2835,7 @@ private fun ForwardTargetPickerBottomSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No matching chats",
+                        text = "Подходящих чатов не найдено",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
@@ -2708,6 +2854,7 @@ private fun ForwardTargetPickerBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .netzPressScale(scale = 0.985f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onForwardTo(targetChat, hideSender) }
                                 .padding(horizontal = 8.dp, vertical = 9.dp),
@@ -2731,11 +2878,11 @@ private fun ForwardTargetPickerBottomSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val kindLabel = when (targetChat.kind) {
-                                    ChatKind.CHANNEL -> "Channel"
-                                    ChatKind.SUPERGROUP -> "Supergroup"
-                                    ChatKind.BASIC_GROUP -> "Group"
-                                    ChatKind.SECRET -> "Secret chat"
-                                    ChatKind.PRIVATE -> if (targetChat.isBot) "Bot" else "Private chat"
+                                    ChatKind.CHANNEL -> "Канал"
+                                    ChatKind.SUPERGROUP -> "Супергруппа"
+                                    ChatKind.BASIC_GROUP -> "Группа"
+                                    ChatKind.SECRET -> "Секретный чат"
+                                    ChatKind.PRIVATE -> if (targetChat.isBot) "Бот" else "Личный чат"
                                 }
                                 Text(
                                     text = kindLabel,
@@ -2745,7 +2892,7 @@ private fun ForwardTargetPickerBottomSheet(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Send",
+                                contentDescription = "Отправить",
                                 tint = colors.emerald,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2815,12 +2962,12 @@ private fun CommentsThreadBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     val count = state.session?.replyCount ?: state.comments.size.coerceAtLeast(state.postMessage.replyCount)
                     Text(
-                        text = if (count > 0) "Comments ($count)" else "Comments",
+                        text = if (count > 0) "Комментарии ($count)" else "Комментарии",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = "Discussion thread",
+                        text = "Обсуждение публикации",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -2828,7 +2975,7 @@ private fun CommentsThreadBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                     )
                 }
@@ -2877,7 +3024,7 @@ private fun CommentsThreadBottomSheet(
                     }
                     state.comments.isEmpty() -> {
                         Text(
-                            text = "No comments yet. Start the discussion!",
+                            text = "Комментариев пока нет. Начните обсуждение!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             modifier = Modifier.align(Alignment.Center),
@@ -2895,7 +3042,7 @@ private fun CommentsThreadBottomSheet(
                             ) { comment ->
                                 val sender = comment.senderName
                                     .takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-                                    ?: if (comment.isOutgoing) "You" else "Member"
+                                    ?: if (comment.isOutgoing) "Вы" else "Участник"
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (comment.isOutgoing) colors.outgoingBubble else colors.surfaceElevated,
@@ -2980,7 +3127,7 @@ private fun CommentsThreadBottomSheet(
                     ) {
                         if (commentText.isEmpty()) {
                             Text(
-                                text = "Write a comment…",
+                                text = "Написать комментарий…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textMuted,
                             )
@@ -3002,6 +3149,7 @@ private fun CommentsThreadBottomSheet(
                     color = if (canSubmit) colors.emerald else colors.surfaceHighlight,
                     modifier = Modifier
                         .size(42.dp)
+                        .netzPressScale(scale = 0.9f, enabled = canSubmit)
                         .clip(CircleShape)
                         .clickable(enabled = canSubmit) {
                             val toSend = commentText
@@ -3019,7 +3167,7 @@ private fun CommentsThreadBottomSheet(
                         } else {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Send comment",
+                                contentDescription = "Отправить комментарий",
                                 tint = if (canSubmit) Color(0xFF031A12) else colors.textMuted,
                                 modifier = Modifier.size(19.dp),
                             )
@@ -3064,14 +3212,14 @@ private fun MemberFilterPickerBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Filter by Member",
+                    text = "Фильтр по участнику",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                     )
                 }
@@ -3082,7 +3230,7 @@ private fun MemberFilterPickerBottomSheet(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -3101,7 +3249,7 @@ private fun MemberFilterPickerBottomSheet(
                     Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search group members…",
+                                text = "Поиск участников группы…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textMuted,
                             )
@@ -3118,7 +3266,7 @@ private fun MemberFilterPickerBottomSheet(
                     if (query.isNotEmpty()) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear",
+                            contentDescription = "Очистить",
                             tint = colors.textMuted,
                             modifier = Modifier
                                 .size(16.dp)
@@ -3149,7 +3297,7 @@ private fun MemberFilterPickerBottomSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No members found",
+                            text = "Участники не найдены",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -3206,7 +3354,7 @@ private fun MemberFilterPickerBottomSheet(
                                         border = BorderStroke(0.75.dp, colors.emerald.copy(alpha = 0.5f)),
                                     ) {
                                         Text(
-                                            text = "Admin",
+                                            text = "Админ",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.neonMint,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -3268,7 +3416,7 @@ private fun MessageDetailsBottomSheet(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Message Details",
+                    text = "Сведения о сообщении",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
@@ -3276,7 +3424,7 @@ private fun MessageDetailsBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                     )
                 }
@@ -3287,72 +3435,72 @@ private fun MessageDetailsBottomSheet(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     MessageDetailItemRow(
-                        label = "Message ID",
+                        label = "ID сообщения",
                         value = msg.id.toString(),
                         isMonospace = true,
-                        onCopy = { onCopy("Message ID", msg.id.toString(), "Copied Message ID") },
+                        onCopy = { onCopy("ID сообщения", msg.id.toString(), "ID сообщения скопирован") },
                     )
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                    NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                     MessageDetailItemRow(
-                        label = "Chat ID",
+                        label = "ID чата",
                         value = msg.chatId.toString(),
                         isMonospace = true,
-                        onCopy = { onCopy("Chat ID", msg.chatId.toString(), "Copied Chat ID") },
+                        onCopy = { onCopy("ID чата", msg.chatId.toString(), "ID чата скопирован") },
                     )
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                    NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                     val senderLabel = if (msg.senderName.isNotBlank() && !msg.senderName.equals("Unknown", ignoreCase = true)) {
                         "${msg.senderId} (${msg.senderName})"
                     } else {
                         msg.senderId.toString()
                     }
                     MessageDetailItemRow(
-                        label = "Sender ID",
+                        label = "ID отправителя",
                         value = senderLabel,
                         isMonospace = true,
-                        onCopy = { onCopy("Sender ID", msg.senderId.toString(), "Copied Sender ID") },
+                        onCopy = { onCopy("ID отправителя", msg.senderId.toString(), "ID отправителя скопирован") },
                     )
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                    NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                     MessageDetailItemRow(
-                        label = "Sent",
+                        label = "Отправлено",
                         value = formatExactTimestamp(msg.dateEpochSec),
                         isMonospace = true,
                     )
                     if (msg.editDateEpochSec > 0) {
-                        HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                        NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                         MessageDetailItemRow(
-                            label = "Edited",
+                            label = "Изменено",
                             value = formatExactTimestamp(msg.editDateEpochSec),
                             isMonospace = true,
                         )
                     }
                     if (msg.viewCount > 0) {
-                        HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                        NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                         MessageDetailItemRow(
-                            label = "Views",
+                            label = "Просмотры",
                             value = msg.viewCount.toString(),
                             isMonospace = true,
                         )
                     }
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+                    NetzHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = !state.link.isNullOrBlank()) {
                                 val link = state.link.orEmpty()
-                                onCopy("Message Link", link, "Copied link")
+                                onCopy("Ссылка на сообщение", link, "Ссылка скопирована")
                             }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Direct Link",
+                                text = "Прямая ссылка",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary,
                             )
@@ -3367,7 +3515,7 @@ private fun MessageDetailsBottomSheet(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Loading link…",
+                                            text = "Загрузка ссылки…",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.textMuted,
                                         )
@@ -3386,7 +3534,7 @@ private fun MessageDetailsBottomSheet(
                                 }
                                 else -> {
                                     Text(
-                                        text = "Unavailable for private chat",
+                                        text = "Недоступно для личного чата",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textMuted,
                                     )
@@ -3396,7 +3544,7 @@ private fun MessageDetailsBottomSheet(
                         if (!state.link.isNullOrBlank()) {
                             Icon(
                                 imageVector = Icons.Rounded.Link,
-                                contentDescription = "Copy link",
+                                contentDescription = "Копировать ссылку",
                                 tint = colors.emerald,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -3409,7 +3557,7 @@ private fun MessageDetailsBottomSheet(
                 Spacer(modifier = Modifier.height(14.dp))
                 Button(
                     onClick = {
-                        onCopy("Plain Text", plainText, "Copied plain text")
+                        onCopy("Текст сообщения", plainText, "Текст скопирован")
                         onDismiss()
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -3419,7 +3567,8 @@ private fun MessageDetailsBottomSheet(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(48.dp)
+                        .netzPressScale(scale = 0.97f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
@@ -3428,7 +3577,7 @@ private fun MessageDetailsBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Copy Plain Text",
+                        text = "Копировать текст",
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -3482,7 +3631,7 @@ private fun MessageDetailItemRow(
         if (onCopy != null) {
             Icon(
                 imageVector = Icons.Rounded.ContentCopy,
-                contentDescription = "Copy $label",
+                contentDescription = "Копировать: $label",
                 tint = colors.textSecondary,
                 modifier = Modifier.size(16.dp),
             )
@@ -3497,7 +3646,7 @@ private fun ReadOnlyChannelBar(
 ) {
     val colors = NetzTheme.colors
     Surface(
-        color = colors.surface,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -3505,7 +3654,7 @@ private fun ReadOnlyChannelBar(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3516,12 +3665,13 @@ private fun ReadOnlyChannelBar(
                     shape = RoundedCornerShape(16.dp),
                     color = if (isMuted) colors.emeraldSubtle else colors.surfaceElevated,
                     border = BorderStroke(
-                        width = 1.dp,
+                        width = 0.5.dp,
                         color = if (isMuted) colors.emerald.copy(alpha = 0.55f) else colors.border,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .netzPressScale(scale = 0.97f)
                         .clip(RoundedCornerShape(16.dp))
                         .clickable(onClick = onToggleMute),
                 ) {
@@ -3538,7 +3688,7 @@ private fun ReadOnlyChannelBar(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isMuted) "Unmute" else "Mute",
+                            text = if (isMuted) "Вкл. звук" else "Выкл. звук",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.3.sp,
@@ -3601,15 +3751,15 @@ private fun EditHistoryBottomSheet(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Edit History",
+                        text = "История изменений",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
                     Text(
                         text = if (revisions.isNotEmpty()) {
-                            "${revisions.size} previous ${if (revisions.size == 1) "version" else "versions"} saved locally"
+                            "Сохранено локально: ${NetzRussianFormat.formatRevisions(revisions.size)}"
                         } else {
-                            "Local revision log"
+                            "Локальный журнал изменений"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
@@ -3618,7 +3768,7 @@ private fun EditHistoryBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                     )
                 }
@@ -3629,7 +3779,7 @@ private fun EditHistoryBottomSheet(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.outgoingBubble,
-                border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f)),
+                border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -3639,7 +3789,7 @@ private fun EditHistoryBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Current version",
+                            text = "Текущая версия",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = NetzMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
@@ -3672,11 +3822,11 @@ private fun EditHistoryBottomSheet(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.5.dp, colors.border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "This message was edited before local caching started. Any future edits will be recorded here automatically.",
+                        text = "Сообщение было изменено до начала локального сохранения. Все будущие правки будут записываться автоматически.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(14.dp),
@@ -3684,7 +3834,7 @@ private fun EditHistoryBottomSheet(
                 }
             } else {
                 Text(
-                    text = "Previous versions",
+                    text = "Предыдущие версии",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textSecondary,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -3743,7 +3893,7 @@ private fun ChatTopBar(
 ) {
     val colors = NetzTheme.colors
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val title = chat?.title?.takeIf { it.isNotBlank() } ?: peerUser?.fullName ?: "Chat"
+    val title = chat?.title?.takeIf { it.isNotBlank() } ?: peerUser?.fullName ?: "Чат"
     val initials = chat?.initials ?: peerUser?.initials ?: "N"
     val isOnline = peerUser?.presence == UserPresence.ONLINE
 
@@ -3752,11 +3902,11 @@ private fun ChatTopBar(
         typingText != null -> typingText
         peerUser != null -> formatUserPresence(peerUser)
         chat != null -> when (chat.kind) {
-            ChatKind.CHANNEL -> "Channel"
-            ChatKind.SUPERGROUP -> "Supergroup"
-            ChatKind.BASIC_GROUP -> "Group"
-            ChatKind.SECRET -> "Secret chat"
-            ChatKind.PRIVATE -> "Private chat"
+            ChatKind.CHANNEL -> "Канал"
+            ChatKind.SUPERGROUP -> "Супергруппа"
+            ChatKind.BASIC_GROUP -> "Группа"
+            ChatKind.SECRET -> "Секретный чат"
+            ChatKind.PRIVATE -> "Личный чат"
         }
         else -> ""
     }
@@ -3767,7 +3917,7 @@ private fun ChatTopBar(
     }
 
     Surface(
-        color = colors.surface,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
@@ -3778,16 +3928,20 @@ private fun ChatTopBar(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onNavigateBack) {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = "Назад",
                         tint = colors.textPrimary,
                     )
                 }
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .netzPressScale(scale = 0.985f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onOpenProfile)
                         .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -3810,30 +3964,44 @@ private fun ChatTopBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (subtitleText.isNotBlank()) {
-                            Text(
-                                text = subtitleText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = subtitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (typingText != null) {
+                                    NetzTypingDots(color = colors.neonMint, dotSize = 3.5.dp)
+                                }
+                                Text(
+                                    text = subtitleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = subtitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
 
-                IconButton(onClick = onOpenSearch) {
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search in chat",
+                        contentDescription = "Поиск в чате",
                         tint = colors.textSecondary,
                     )
                 }
 
                 Box {
-                    IconButton(onClick = { showOverflowMenu = true }) {
+                    IconButton(
+                        onClick = { showOverflowMenu = true },
+                        modifier = Modifier.netzPressScale(scale = 0.92f),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More actions",
+                            contentDescription = "Ещё",
                             tint = colors.textSecondary,
                         )
                     }
@@ -3843,7 +4011,7 @@ private fun ChatTopBar(
                         containerColor = colors.surfaceElevated,
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Jump to First Message", color = colors.textPrimary) },
+                            text = { Text("К первому сообщению", color = colors.textPrimary) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.VerticalAlignTop,
@@ -3858,7 +4026,7 @@ private fun ChatTopBar(
                         )
                         if (isGroupChat && canSend) {
                             DropdownMenuItem(
-                                text = { Text("Mention All (@all)", color = colors.textPrimary) },
+                                text = { Text("Упомянуть всех (@all)", color = colors.textPrimary) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.AlternateEmail,
@@ -3873,7 +4041,7 @@ private fun ChatTopBar(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Chat Info", color = colors.textPrimary) },
+                            text = { Text("О чате", color = colors.textPrimary) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Info,
@@ -3889,7 +4057,7 @@ private fun ChatTopBar(
                     }
                 }
             }
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
         }
     }
 }
@@ -3905,8 +4073,8 @@ private fun DateHeaderPill(label: String) {
     ) {
         Surface(
             shape = RoundedCornerShape(50),
-            color = colors.surfaceElevated,
-            border = BorderStroke(0.75.dp, colors.border),
+            color = colors.surfaceElevated.copy(alpha = 0.88f),
+            border = BorderStroke(0.5.dp, colors.border),
         ) {
             Text(
                 text = label,
@@ -3955,7 +4123,7 @@ private fun AutoTranslateChatBanner(
 ) {
     val colors = NetzTheme.colors
     Surface(
-        color = colors.surfaceElevated,
+        color = netzTranslucentBarColor(alpha = 0.92f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -3973,7 +4141,7 @@ private fun AutoTranslateChatBanner(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = if (isTranslating) "Translating messages…" else if (isTranslated) "Chat translated" else "Translate this chat",
+                    text = if (isTranslating) "Переводим сообщения…" else if (isTranslated) "Чат переведён" else "Автоперевод чата",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -3990,9 +4158,10 @@ private fun AutoTranslateChatBanner(
                     TextButton(
                         onClick = if (isTranslated) onShowOriginal else onTranslate,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.netzPressScale(scale = 0.94f),
                     ) {
                         Text(
-                            text = if (isTranslated) "Show Original" else "Translate",
+                            text = if (isTranslated) "Показать оригинал" else "Перевести",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.neonMint,
@@ -4001,17 +4170,19 @@ private fun AutoTranslateChatBanner(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .netzPressScale(scale = 0.9f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Dismiss translation bar",
+                        contentDescription = "Скрыть панель перевода",
                         tint = colors.textMuted,
                         modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
         }
     }
 }
@@ -4215,8 +4386,8 @@ private fun MessageBodyContent(
                 contact = body,
                 onClick = {
                     if (body.phoneNumber.isNotBlank()) {
-                        copyTextToClipboard(ctx, "Phone", body.phoneNumber)
-                        Toast.makeText(ctx, "Copied ${body.phoneNumber}", Toast.LENGTH_SHORT).show()
+                        copyTextToClipboard(ctx, "Телефон", body.phoneNumber)
+                        Toast.makeText(ctx, "Скопировано: ${body.phoneNumber}", Toast.LENGTH_SHORT).show()
                     }
                 },
             )
@@ -4317,7 +4488,7 @@ private fun CompactMediaCard(
                             }
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Cancel",
+                                contentDescription = "Отмена",
                                 tint = colors.textPrimary,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -4325,7 +4496,7 @@ private fun CompactMediaCard(
                         !fileState.isDownloaded && fileState.canBeDownloaded -> {
                             Icon(
                                 imageVector = Icons.Rounded.Download,
-                                contentDescription = "Download",
+                                contentDescription = "Скачать",
                                 tint = colors.neonMint,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -4425,21 +4596,21 @@ private fun ChatComposer(
     }
 
     Surface(
-        color = colors.surface,
+        color = netzTranslucentBarColor(alpha = 0.94f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = containerInsetsModifier) {
-            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+            NetzHairlineDivider()
 
             AnimatedVisibility(
                 visible = (replyTarget != null || editingMessage != null) && !recordingState.isRecording,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = NetzMotion.panelEnter(),
+                exit = NetzMotion.panelExit(),
             ) {
                 val barTitle = if (editingMessage != null) {
-                    "Edit message"
+                    "Редактирование"
                 } else {
-                    "Reply to ${replyTarget?.senderName.orEmpty()}"
+                    "Ответ: ${replyTarget?.senderName.orEmpty()}"
                 }
                 val barSubtitle = editingMessage?.body?.toPreviewText()
                     ?: replyTarget?.body?.toPreviewText()
@@ -4488,11 +4659,13 @@ private fun ChatComposer(
                     }
                     IconButton(
                         onClick = if (isEditing) onCancelEdit else onCancelReply,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .netzPressScale(scale = 0.9f),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cancel",
+                            contentDescription = "Отмена",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -4516,11 +4689,13 @@ private fun ChatComposer(
                 ) {
                     IconButton(
                         onClick = onToggleStickerDrawer,
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .netzPressScale(scale = 0.9f),
                     ) {
                         Icon(
                             imageVector = if (showStickerDrawer) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions,
-                            contentDescription = if (showStickerDrawer) "Hide sticker panel" else "Stickers, GIFs & Emoji",
+                            contentDescription = if (showStickerDrawer) "Скрыть панель стикеров" else "Стикеры, GIF и эмодзи",
                             tint = if (showStickerDrawer) colors.neonMint else colors.textSecondary,
                         )
                     }
@@ -4528,7 +4703,7 @@ private fun ChatComposer(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(0.5.dp, colors.border),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp, max = 140.dp),
@@ -4547,7 +4722,7 @@ private fun ChatComposer(
                             ) {
                                 if (text.isEmpty()) {
                                     Text(
-                                        text = if (isEditing) "Edit message…" else "Message…",
+                                        text = if (isEditing) "Изменить сообщение…" else "Сообщение…",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = colors.textMuted,
                                     )
@@ -4566,11 +4741,13 @@ private fun ChatComposer(
                                 IconButton(
                                     onClick = onToggleAttachMenu,
                                     enabled = !isEditing,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .netzPressScale(scale = 0.9f, enabled = !isEditing),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AttachFile,
-                                        contentDescription = "Attach",
+                                        contentDescription = "Прикрепить",
                                         tint = if (isEditing) colors.textMuted else colors.textSecondary,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -4581,7 +4758,7 @@ private fun ChatComposer(
                                     containerColor = colors.surfaceElevated,
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Photo", color = colors.textPrimary) },
+                                        text = { Text("Фото", color = colors.textPrimary) },
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = Icons.Rounded.PhotoLibrary,
@@ -4592,7 +4769,7 @@ private fun ChatComposer(
                                         onClick = onPickPhoto,
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("File", color = colors.textPrimary) },
+                                        text = { Text("Файл", color = colors.textPrimary) },
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = Icons.Rounded.InsertDriveFile,
@@ -4609,63 +4786,98 @@ private fun ChatComposer(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    if (showMicButton) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.emerald,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onStartVoiceRecord),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = "Record voice message",
-                                    tint = Color(0xFF031A12),
-                                    modifier = Modifier.size(21.dp),
+                    val actionMode = when {
+                        showMicButton -> 0
+                        isEditing -> 2
+                        else -> 1
+                    }
+                    val iconSpin = remember { Animatable(0f) }
+                    LaunchedEffect(actionMode) {
+                        iconSpin.snapTo(-32f)
+                        iconSpin.animateTo(0f, animationSpec = NetzMotion.BouncyFloatSpec)
+                    }
+
+                    Box {
+                        AnimatedContent(
+                            targetState = actionMode,
+                            transitionSpec = {
+                                (
+                                    scaleIn(
+                                        initialScale = 0.65f,
+                                        animationSpec = NetzMotion.BouncyFloatSpec,
+                                    ) + fadeIn(tween(140))
+                                ) togetherWith (
+                                    scaleOut(
+                                        targetScale = 0.65f,
+                                        animationSpec = NetzMotion.SnappyFloatSpec,
+                                    ) + fadeOut(tween(110))
                                 )
-                            }
-                        }
-                    } else {
-                        Box {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (canSend) colors.emerald else colors.surfaceHighlight,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .combinedClickable(
-                                        enabled = canSend,
-                                        onClick = onSendClick,
-                                        onLongClick = if (!isEditing) onOpenSendOptionsMenu else null,
-                                    ),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (isSending) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color(0xFF031A12),
-                                        )
-                                    } else {
+                            },
+                            label = "composer_mic_send_button",
+                        ) { mode ->
+                            if (mode == 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.emerald,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .netzPressScale(scale = 0.9f)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onStartVoiceRecord),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = if (isEditing) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = if (isEditing) "Save" else "Send (long press for options)",
-                                            tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
-                                            modifier = Modifier.size(20.dp),
+                                            imageVector = Icons.Rounded.Mic,
+                                            contentDescription = "Записать голосовое сообщение",
+                                            tint = Color(0xFF031A12),
+                                            modifier = Modifier
+                                                .size(21.dp)
+                                                .graphicsLayer { rotationZ = iconSpin.value },
                                         )
                                     }
                                 }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (canSend) colors.emerald else colors.surfaceHighlight,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .netzPressScale(scale = 0.9f, enabled = canSend)
+                                        .clip(CircleShape)
+                                        .combinedClickable(
+                                            enabled = canSend,
+                                            onClick = onSendClick,
+                                            onLongClick = if (!isEditing) onOpenSendOptionsMenu else null,
+                                        ),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (isSending) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color(0xFF031A12),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = if (mode == 2) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
+                                                contentDescription = if (mode == 2) "Сохранить" else "Отправить (удерживайте для опций)",
+                                                tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .graphicsLayer { rotationZ = iconSpin.value },
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            if (!isEditing) {
-                                SendOptionsMenuAndScheduleDialog(
-                                    expanded = showSendOptionsMenu,
-                                    onDismiss = onDismissSendOptionsMenu,
-                                    onSendSilent = onSendSilent,
-                                    onScheduleClick = onOpenScheduleDialog,
-                                )
-                            }
+                        }
+                        if (!isEditing) {
+                            SendOptionsMenuAndScheduleDialog(
+                                expanded = showSendOptionsMenu,
+                                onDismiss = onDismissSendOptionsMenu,
+                                onSendSilent = onSendSilent,
+                                onScheduleClick = onOpenScheduleDialog,
+                            )
                         }
                     }
                 }
@@ -4747,11 +4959,7 @@ private fun formatDateHeaderLabel(epochSec: Int): String {
     val zoneId = ZoneId.systemDefault()
     val date = Instant.ofEpochSecond(epochSec.toLong()).atZone(zoneId).toLocalDate()
     val today = LocalDate.now(zoneId)
-    return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> CHAT_DATE_FORMATTER.format(date)
-    }
+    return NetzRussianFormat.formatDateDivider(date, today)
 }
 
 private fun formatRevisionTimestamp(epochSec: Int): String {
@@ -4762,38 +4970,17 @@ private fun formatRevisionTimestamp(epochSec: Int): String {
     return "$dateLabel • $timeLabel"
 }
 
-private fun formatExactTimestamp(epochSec: Int): String {
-    if (epochSec <= 0) return "—"
-    val zoned = Instant.ofEpochSecond(epochSec.toLong()).atZone(ZoneId.systemDefault())
-    return CHAT_EXACT_TIMESTAMP_FORMATTER.format(zoned)
-}
+private fun formatExactTimestamp(epochSec: Int): String =
+    NetzRussianFormat.formatExactDateTime(epochSec)
 
 private fun formatDuration(durationSec: Int): String {
     if (durationSec <= 0) return ""
-    val minutes = durationSec / 60
-    val seconds = durationSec % 60
-    return String.format(Locale.US, "%d:%02d", minutes, seconds)
+    return NetzRussianFormat.formatDurationSeconds(durationSec)
 }
 
-private fun formatUserPresence(user: UserProfile): String = when (user.presence) {
-    UserPresence.ONLINE -> "Online"
-    UserPresence.RECENTLY -> "last seen recently"
-    UserPresence.LAST_WEEK -> "last seen within a week"
-    UserPresence.LAST_MONTH -> "last seen within a month"
-    UserPresence.OFFLINE -> {
-        val seen = user.lastSeenEpochSec
-        if (seen != null && seen > 0) {
-            val zoned = Instant.ofEpochSecond(seen.toLong()).atZone(ZoneId.systemDefault())
-            val time = CHAT_TIME_FORMATTER.format(zoned)
-            val label = formatDateHeaderLabel(seen)
-            when (label) {
-                "Today" -> "last seen today at $time"
-                "Yesterday" -> "last seen yesterday at $time"
-                else -> "last seen $label"
-            }
-        } else {
-            "offline"
-        }
-    }
-    UserPresence.UNKNOWN -> ""
-}
+private fun formatUserPresence(user: UserProfile): String =
+    NetzRussianFormat.formatPresence(
+        presence = user.presence,
+        lastSeenEpochSec = user.lastSeenEpochSec,
+        isBot = user.isBot,
+    )

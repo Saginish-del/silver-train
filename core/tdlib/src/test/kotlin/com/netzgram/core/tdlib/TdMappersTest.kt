@@ -107,8 +107,8 @@ class TdMappersTest {
 
     @Test
     fun testChatActionMapping() {
-        assertEquals("typing...", TdApi.ChatActionTyping().toTypingText())
-        assertEquals("recording video...", TdApi.ChatActionRecordingVideo().toTypingText())
+        assertEquals("печатает...", TdApi.ChatActionTyping().toTypingText())
+        assertEquals("записывает видео...", TdApi.ChatActionRecordingVideo().toTypingText())
         assertNull(TdApi.ChatActionCancel().toTypingText())
         assertNull(null.toTypingText())
     }

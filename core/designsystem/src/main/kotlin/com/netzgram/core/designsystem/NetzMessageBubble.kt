@@ -1,8 +1,14 @@
 package com.netzgram.core.designsystem
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,13 +33,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Forward
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Forward
-import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
@@ -51,24 +56,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.netzgram.core.model.DeliveryStatus
 import com.netzgram.core.model.MessageReactionInfo
 import com.netzgram.core.model.ReplyPreview
 import kotlinx.coroutines.launch
-import java.util.Locale
-import kotlin.math.roundToInt
+import kotlin.math.abs
+
+enum class BubbleGroupPosition {
+    SINGLE,
+    FIRST,
+    MIDDLE,
+    LAST,
+}
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -93,28 +102,41 @@ fun NetzMessageBubble(
     canOpenComments: Boolean = false,
     onCommentsClick: (() -> Unit)? = null,
     isFrameless: Boolean = false,
+    isMediaOverlayMeta: Boolean = false,
+    groupPosition: BubbleGroupPosition = BubbleGroupPosition.SINGLE,
+    isHighlightedForMenu: Boolean = false,
     isSelected: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = NetzTheme.colors
     val cornerDp = NetzTheme.appearance.bubbleCornerRadiusDp.coerceIn(8, 28).dp
+    val groupedCornerDp = 6.dp
     val tailDp = 4.dp
 
     val bubbleShape = if (isOutgoing) {
-        RoundedCornerShape(
-            topStart = cornerDp,
-            topEnd = cornerDp,
-            bottomStart = cornerDp,
-            bottomEnd = tailDp,
-        )
+        when (groupPosition) {
+            BubbleGroupPosition.SINGLE -> RoundedCornerShape(cornerDp, cornerDp, tailDp, cornerDp)
+            BubbleGroupPosition.FIRST -> RoundedCornerShape(cornerDp, cornerDp, groupedCornerDp, cornerDp)
+            BubbleGroupPosition.MIDDLE -> RoundedCornerShape(cornerDp, groupedCornerDp, groupedCornerDp, cornerDp)
+            BubbleGroupPosition.LAST -> RoundedCornerShape(cornerDp, groupedCornerDp, tailDp, cornerDp)
+        }
     } else {
-        RoundedCornerShape(
-            topStart = cornerDp,
-            topEnd = cornerDp,
-            bottomStart = tailDp,
-            bottomEnd = cornerDp,
-        )
+        when (groupPosition) {
+            BubbleGroupPosition.SINGLE -> RoundedCornerShape(cornerDp, cornerDp, cornerDp, tailDp)
+            BubbleGroupPosition.FIRST -> RoundedCornerShape(cornerDp, cornerDp, cornerDp, groupedCornerDp)
+            BubbleGroupPosition.MIDDLE -> RoundedCornerShape(groupedCornerDp, cornerDp, cornerDp, groupedCornerDp)
+            BubbleGroupPosition.LAST -> RoundedCornerShape(groupedCornerDp, cornerDp, cornerDp, tailDp)
+        }
+    }
+
+    val topPadding = when (groupPosition) {
+        BubbleGroupPosition.MIDDLE, BubbleGroupPosition.LAST -> 1.5.dp
+        else -> 3.5.dp
+    }
+    val bottomPadding = when (groupPosition) {
+        BubbleGroupPosition.FIRST, BubbleGroupPosition.MIDDLE -> 1.5.dp
+        else -> 3.5.dp
     }
 
     val containerColor = when {
@@ -126,22 +148,30 @@ fun NetzMessageBubble(
         null
     } else {
         val borderColor = when {
+            isHighlightedForMenu -> colors.neonMint.copy(alpha = 0.75f)
             isSelected -> colors.emerald.copy(alpha = 0.7f)
             isDeletedRemotely -> colors.emerald.copy(alpha = 0.55f)
             isOutgoing -> colors.outgoingBubbleBorder
             else -> colors.incomingBubbleBorder
         }
-        BorderStroke(1.dp, borderColor)
+        BorderStroke(if (isHighlightedForMenu) 1.dp else 0.5.dp, borderColor)
     }
 
+    val menuFocusScale by animateFloatAsState(
+        targetValue = if (isHighlightedForMenu) 1.025f else 1f,
+        animationSpec = NetzMotion.SnappyFloatSpec,
+        label = "bubble_menu_focus_scale",
+    )
+
     val density = LocalDensity.current
-    val maxDragPx = remember(density) { with(density) { 72.dp.toPx() } }
+    val maxDragPx = remember(density) { with(density) { 74.dp.toPx() } }
     val triggerThresholdPx = remember(density) { with(density) { 44.dp.toPx() } }
     val swipeOffset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var hasTriggeredHaptic by remember { mutableStateOf(false) }
 
+    // Упругий свайп влево (Telegram-style): отрицательное смещение через graphicsLayer без relayout
     val swipeModifier = if (onSwipeToReply != null) {
         Modifier.pointerInput(onSwipeToReply, maxDragPx, triggerThresholdPx) {
             detectHorizontalDragGestures(
@@ -149,14 +179,11 @@ fun NetzMessageBubble(
                     hasTriggeredHaptic = false
                 },
                 onDragEnd = {
-                    val shouldTrigger = swipeOffset.value >= triggerThresholdPx
+                    val shouldTrigger = abs(swipeOffset.value) >= triggerThresholdPx
                     scope.launch {
                         swipeOffset.animateTo(
                             targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
+                            animationSpec = NetzMotion.BouncyFloatSpec,
                         )
                     }
                     if (shouldTrigger) {
@@ -168,10 +195,7 @@ fun NetzMessageBubble(
                     scope.launch {
                         swipeOffset.animateTo(
                             targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
+                            animationSpec = NetzMotion.BouncyFloatSpec,
                         )
                     }
                     hasTriggeredHaptic = false
@@ -179,22 +203,22 @@ fun NetzMessageBubble(
                 onHorizontalDrag = { change, dragAmount ->
                     val current = swipeOffset.value
                     val nextRaw = current + dragAmount
-                    if (nextRaw > 0f || current > 0f) {
-                        val resistedDelta = if (dragAmount > 0f) {
-                            val progress = (current / maxDragPx).coerceIn(0f, 1f)
+                    if (nextRaw < 0f || current < 0f) {
+                        val resistedDelta = if (dragAmount < 0f) {
+                            val progress = (abs(current) / maxDragPx).coerceIn(0f, 1f)
                             dragAmount * (1f - progress * 0.55f)
                         } else {
                             dragAmount
                         }
-                        val target = (current + resistedDelta).coerceIn(0f, maxDragPx)
+                        val target = (current + resistedDelta).coerceIn(-maxDragPx, 0f)
                         change.consume()
                         scope.launch {
                             swipeOffset.snapTo(target)
                         }
-                        if (target >= triggerThresholdPx && !hasTriggeredHaptic) {
+                        if (abs(target) >= triggerThresholdPx && !hasTriggeredHaptic) {
                             hasTriggeredHaptic = true
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        } else if (target < triggerThresholdPx) {
+                        } else if (abs(target) < triggerThresholdPx) {
                             hasTriggeredHaptic = false
                         }
                     }
@@ -205,8 +229,10 @@ fun NetzMessageBubble(
         Modifier
     }
 
-    val swipeProgress = (swipeOffset.value / triggerThresholdPx).coerceIn(0f, 1f)
-    val reachedThreshold = swipeOffset.value >= triggerThresholdPx
+    val swipeMagnitude = abs(swipeOffset.value)
+    val swipeProgress = (swipeMagnitude / triggerThresholdPx).coerceIn(0f, 1f)
+    val reachedThreshold = swipeMagnitude >= triggerThresholdPx
+    val useDarkPillMeta = isFrameless || isMediaOverlayMeta
 
     Box(
         modifier = modifier
@@ -214,14 +240,19 @@ fun NetzMessageBubble(
             .background(if (isSelected) colors.emerald.copy(alpha = 0.16f) else Color.Transparent)
             .then(swipeModifier),
     ) {
-        if (onSwipeToReply != null && swipeOffset.value > 2f) {
+        if (onSwipeToReply != null && swipeMagnitude > 2f) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 12.dp)
-                    .size(32.dp)
-                    .scale(0.65f + 0.35f * swipeProgress)
-                    .alpha(swipeProgress)
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
+                    .size(34.dp)
+                    .graphicsLayer {
+                        val s = 0.62f + 0.38f * swipeProgress + if (reachedThreshold) 0.08f else 0f
+                        scaleX = s
+                        scaleY = s
+                        alpha = swipeProgress
+                        translationX = (1f - swipeProgress) * 18f
+                    }
                     .clip(CircleShape)
                     .background(
                         if (reachedThreshold) colors.emerald else colors.emerald.copy(alpha = 0.22f),
@@ -234,8 +265,8 @@ fun NetzMessageBubble(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Reply,
-                    contentDescription = "Reply",
+                    imageVector = Icons.AutoMirrored.Rounded.Reply,
+                    contentDescription = "Ответить",
                     tint = if (reachedThreshold) Color(0xFF031A12) else colors.emerald,
                     modifier = Modifier.size(18.dp),
                 )
@@ -245,8 +276,12 @@ fun NetzMessageBubble(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(swipeOffset.value.roundToInt(), 0) }
-                .padding(horizontal = 12.dp, vertical = 3.dp),
+                .graphicsLayer {
+                    translationX = swipeOffset.value
+                    scaleX = menuFocusScale
+                    scaleY = menuFocusScale
+                }
+                .padding(start = 12.dp, end = 12.dp, top = topPadding, bottom = bottomPadding),
             horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start,
         ) {
             Surface(
@@ -259,7 +294,10 @@ fun NetzMessageBubble(
                     .combinedClickable(
                         onClick = {},
                         onDoubleClick = onDoubleTap,
-                        onLongClick = onLongPress,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress()
+                        },
                     ),
             ) {
                 Column(
@@ -277,7 +315,7 @@ fun NetzMessageBubble(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(colors.emerald.copy(alpha = 0.14f))
                                 .border(
-                                    width = 0.75.dp,
+                                    width = 0.5.dp,
                                     color = colors.emerald.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(6.dp),
                                 )
@@ -291,7 +329,7 @@ fun NetzMessageBubble(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "deleted",
+                                text = "удалено",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = NetzMonoFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -307,14 +345,14 @@ fun NetzMessageBubble(
                             modifier = Modifier.padding(bottom = 3.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Forward,
+                                imageVector = Icons.AutoMirrored.Rounded.Forward,
                                 contentDescription = null,
                                 tint = colors.emerald,
                                 modifier = Modifier.size(13.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Forwarded from $forwardSenderName",
+                                text = "Переслано от $forwardSenderName",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = NetzSansFontFamily,
                                     fontWeight = FontWeight.Medium,
@@ -344,6 +382,7 @@ fun NetzMessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 6.dp)
+                                .netzPressScale(scale = 0.98f, haptic = true, enabled = onReplyClick != null)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(colors.surfaceHighlight.copy(alpha = 0.65f))
                                 .clickable(enabled = onReplyClick != null) {
@@ -408,10 +447,11 @@ fun NetzMessageBubble(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
+                                        .netzPressScale(scale = 0.91f, haptic = true, enabled = onReactionClick != null)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(pillBg)
                                         .border(
-                                            width = 1.dp,
+                                            width = 0.75.dp,
                                             color = pillBorder,
                                             shape = RoundedCornerShape(999.dp),
                                         )
@@ -425,12 +465,12 @@ fun NetzMessageBubble(
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = reaction.count.toString(),
+                                    NetzAnimatedCounter(
+                                        count = reaction.count,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = if (reaction.isChosen) FontWeight.Bold else FontWeight.Medium,
-                                            color = countColor,
                                         ),
+                                        color = countColor,
                                     )
                                 }
                             }
@@ -439,11 +479,11 @@ fun NetzMessageBubble(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    val metaModifier = if (isFrameless) {
+                    val metaModifier = if (useDarkPillMeta) {
                         Modifier
                             .align(Alignment.End)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.Black.copy(alpha = 0.55f))
+                            .background(Color.Black.copy(alpha = 0.56f))
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     } else {
                         Modifier.align(Alignment.End)
@@ -457,35 +497,35 @@ fun NetzMessageBubble(
                         if (isEdited) {
                             if (onEditedClick != null) {
                                 Text(
-                                    text = "edited",
+                                    text = "изм.",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = colors.emerald,
+                                        color = if (useDarkPillMeta) colors.neonMint else colors.emerald,
                                         fontWeight = FontWeight.Medium,
                                     ),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(colors.emerald.copy(alpha = 0.12f))
+                                        .background(colors.emerald.copy(alpha = 0.14f))
                                         .clickable(onClick = onEditedClick)
                                         .padding(horizontal = 4.dp, vertical = 1.dp),
                                 )
                             } else {
                                 Text(
-                                    text = "edited",
+                                    text = "изм.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isFrameless) Color.White.copy(alpha = 0.8f) else colors.textMuted,
+                                    color = if (useDarkPillMeta) Color.White.copy(alpha = 0.82f) else colors.textMuted,
                                 )
                             }
                         }
                         if (viewCount > 0) {
-                            val viewTint = if (isFrameless) Color.White.copy(alpha = 0.85f) else colors.textMuted
+                            val viewTint = if (useDarkPillMeta) Color.White.copy(alpha = 0.85f) else colors.textMuted
                             Icon(
                                 imageVector = Icons.Rounded.Visibility,
-                                contentDescription = "Views",
+                                contentDescription = "Просмотры",
                                 tint = viewTint,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
-                                text = formatViewCount(viewCount),
+                                text = NetzRussianFormat.formatViewCount(viewCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = viewTint,
                             )
@@ -494,36 +534,64 @@ fun NetzMessageBubble(
                             text = timestampText,
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
-                                isFrameless -> Color.White.copy(alpha = 0.9f)
+                                useDarkPillMeta -> Color.White.copy(alpha = 0.92f)
                                 isOutgoing -> colors.textSecondary
                                 else -> colors.textMuted
                             },
                         )
                         if (isOutgoing) {
-                            val (statusIcon, statusTint) = when (deliveryStatus) {
-                                DeliveryStatus.SENDING -> Icons.Rounded.Schedule to if (isFrameless) Color.White.copy(alpha = 0.75f) else colors.textMuted
-                                DeliveryStatus.SENT -> Icons.Rounded.Done to if (isFrameless) Color.White.copy(alpha = 0.9f) else colors.textSecondary
-                                DeliveryStatus.READ -> Icons.Rounded.DoneAll to colors.neonMint
-                                DeliveryStatus.FAILED -> Icons.Rounded.ErrorOutline to colors.danger
+                            AnimatedContent(
+                                targetState = deliveryStatus,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.72f, animationSpec = NetzMotion.SnappyFloatSpec) + fadeIn(tween(140)))
+                                        .togetherWith(
+                                            scaleOut(targetScale = 0.72f, animationSpec = tween(110)) + fadeOut(tween(110)),
+                                        )
+                                },
+                                label = "delivery_status_anim",
+                            ) { status ->
+                                val (statusIcon, statusTint, statusDesc) = when (status) {
+                                    DeliveryStatus.SENDING -> Triple(
+                                        Icons.Rounded.Schedule,
+                                        if (useDarkPillMeta) Color.White.copy(alpha = 0.78f) else colors.textMuted,
+                                        "Отправляется",
+                                    )
+                                    DeliveryStatus.SENT -> Triple(
+                                        Icons.Rounded.Done,
+                                        if (useDarkPillMeta) Color.White.copy(alpha = 0.92f) else colors.textSecondary,
+                                        "Отправлено",
+                                    )
+                                    DeliveryStatus.READ -> Triple(
+                                        Icons.Rounded.DoneAll,
+                                        colors.neonMint,
+                                        "Прочитано",
+                                    )
+                                    DeliveryStatus.FAILED -> Triple(
+                                        Icons.Rounded.ErrorOutline,
+                                        colors.danger,
+                                        "Ошибка отправки",
+                                    )
+                                }
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = statusDesc,
+                                    tint = statusTint,
+                                    modifier = Modifier.size(14.dp),
+                                )
                             }
-                            Icon(
-                                imageVector = statusIcon,
-                                contentDescription = deliveryStatus.name,
-                                tint = statusTint,
-                                modifier = Modifier.size(14.dp),
-                            )
                         }
                     }
 
                     if (canOpenComments || commentsCount > 0) {
                         Spacer(modifier = Modifier.height(6.dp))
                         HorizontalDivider(
-                            thickness = 0.75.dp,
-                            color = colors.border.copy(alpha = 0.85f),
+                            thickness = 0.5.dp,
+                            color = colors.border.copy(alpha = 0.75f),
                         )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .netzPressScale(scale = 0.98f, haptic = true, enabled = onCommentsClick != null)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable(enabled = onCommentsClick != null) {
                                     onCommentsClick?.invoke()
@@ -543,11 +611,7 @@ fun NetzMessageBubble(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = if (commentsCount > 0) {
-                                        "Comments ($commentsCount)"
-                                    } else {
-                                        "Leave a comment"
-                                    },
+                                    text = NetzRussianFormat.formatComments(commentsCount),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.emerald,
@@ -566,26 +630,4 @@ fun NetzMessageBubble(
             }
         }
     }
-}
-
-private fun formatViewCount(count: Int): String = when {
-    count >= 1_000_000 -> {
-        val value = count / 1_000_000.0
-        if (value >= 10) {
-            "${value.toInt()}M"
-        } else {
-            String.format(Locale.US, "%.1fM", value).replace(".0M", "M")
-        }
-    }
-
-    count >= 1_000 -> {
-        val value = count / 1_000.0
-        if (value >= 10) {
-            "${value.toInt()}K"
-        } else {
-            String.format(Locale.US, "%.1fK", value).replace(".0K", "K")
-        }
-    }
-
-    else -> count.toString()
 }

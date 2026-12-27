@@ -3,41 +3,41 @@ package com.netzgram.core.model
 import kotlinx.coroutines.flow.StateFlow
 
 enum class EmeraldAccent(val displayName: String, val primaryHex: Long, val glowHex: Long) {
-    EMERALD("Emerald Pulse", 0xFF10B981L, 0xFF00E676L),
-    NEON_MINT("Neon Matrix", 0xFF00E676L, 0xFF69F0AEL),
-    DEEP_JADE("Deep Jade", 0xFF059669L, 0xFF34D399L),
-    CYBER_TEAL("Cyber Teal", 0xFF14B8A6L, 0xFF2DD4BFL),
-    CYAN("Electric Cyan", 0xFF06B6D4L, 0xFF22D3EEL),
-    VIOLET("Neon Violet", 0xFF8B5CF6L, 0xFFA78BFAL),
-    AMBER("Warm Amber", 0xFFF59E0BL, 0xFFFBBF24L),
-    CRIMSON("Crimson Red", 0xFFEF4444L, 0xFFF87171L),
+    EMERALD("Изумруд", 0xFF10B981L, 0xFF00E676L),
+    NEON_MINT("Неоновая мята", 0xFF00E676L, 0xFF69F0AEL),
+    DEEP_JADE("Нефрит", 0xFF059669L, 0xFF34D399L),
+    CYBER_TEAL("Бирюза", 0xFF14B8A6L, 0xFF2DD4BFL),
+    CYAN("Электрик", 0xFF06B6D4L, 0xFF22D3EEL),
+    VIOLET("Фиолет", 0xFF8B5CF6L, 0xFFA78BFAL),
+    AMBER("Янтарь", 0xFFF59E0BL, 0xFFFBBF24L),
+    CRIMSON("Рубин", 0xFFEF4444L, 0xFFF87171L),
 }
 
 enum class ChatDensity(val displayName: String) {
-    COMPACT("Compact"),
-    COMFORTABLE("Comfortable"),
-    SPACIOUS("Spacious"),
+    COMPACT("Компактный"),
+    COMFORTABLE("Обычный"),
+    SPACIOUS("Просторный"),
 }
 
 enum class DoubleTapAction(val displayName: String) {
-    REPLY("Reply"),
-    REACT("Quick React (👍)"),
-    COPY("Copy Text"),
-    EDIT("Edit Message"),
-    TRANSLATE("Translate"),
-    NONE("Disabled"),
+    REPLY("Ответить"),
+    REACT("Реакция 👍"),
+    COPY("Копировать"),
+    EDIT("Изменить"),
+    TRANSLATE("Перевести"),
+    NONE("Отключено"),
 }
 
 enum class AutoCacheClearInterval(val displayName: String, val maxAgeHours: Int) {
-    NEVER("Never", 0),
-    ONE_DAY("1 Day", 24),
-    ONE_WEEK("1 Week", 168),
-    ONE_MONTH("1 Month", 720),
+    NEVER("Никогда", 0),
+    ONE_DAY("1 день", 24),
+    ONE_WEEK("1 неделя", 168),
+    ONE_MONTH("1 месяц", 720),
 }
 
 enum class VideoNoteQuality(val displayName: String, val sizePx: Int) {
-    STANDARD("Standard (384p)", 384),
-    HIGH("High (480p)", 480),
+    STANDARD("Стандартное (384p)", 384),
+    HIGH("Высокое (480p)", 480),
 }
 
 data class AppearanceSettings(
@@ -80,11 +80,11 @@ data class CacheStats(
 )
 
 enum class NetzCoreCategory(val displayName: String) {
-    STEALTH("Stealth"),
-    PRIVACY("Privacy"),
-    ARCHIVE("Anti-Delete & Vault"),
-    NETWORK("Network"),
-    EXPERIMENTAL("Experimental"),
+    STEALTH("Невидимость"),
+    PRIVACY("Конфиденциальность"),
+    ARCHIVE("Сейф"),
+    NETWORK("Сеть"),
+    EXPERIMENTAL("Экспериментальное"),
 }
 
 data class NetzCoreFeatureDescriptor(

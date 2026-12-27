@@ -1,5 +1,14 @@
 package com.netzgram.feature.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,7 +44,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,13 +66,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.netzgram.core.designsystem.NetzHairlineDivider
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.BotCommandInfo
 import com.netzgram.core.model.ChatMemberInfo
 import com.netzgram.core.model.InlineBotResult
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 
 @Composable
 fun MentionAutocompletePanel(
@@ -74,9 +87,13 @@ fun MentionAutocompletePanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val normalizedQuery = remember(query) { query.trim().removePrefix("@").lowercase(Locale.getDefault()) }
+    val locale = NetzRussianFormat.LOCALE_RU
+    val normalizedQuery = remember(query) { query.trim().removePrefix("@").lowercase(locale) }
     val showAllOption = remember(normalizedQuery) {
-        normalizedQuery.isEmpty() || "all".startsWith(normalizedQuery)
+        normalizedQuery.isEmpty() ||
+            "all".startsWith(normalizedQuery) ||
+            "все".startsWith(normalizedQuery) ||
+            "всех".startsWith(normalizedQuery)
     }
     val filteredMembers = remember(members, normalizedQuery) {
         val uniqueMembers = members.distinctBy { it.userId }
@@ -84,8 +101,8 @@ fun MentionAutocompletePanel(
             uniqueMembers
         } else {
             uniqueMembers.filter { member ->
-                member.displayName.lowercase(Locale.getDefault()).contains(normalizedQuery) ||
-                    (member.username?.lowercase(Locale.getDefault())?.contains(normalizedQuery) == true)
+                member.displayName.lowercase(locale).contains(normalizedQuery) ||
+                    (member.username?.lowercase(locale)?.contains(normalizedQuery) == true)
             }
         }
     }
@@ -95,10 +112,11 @@ fun MentionAutocompletePanel(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 260.dp),
+            .heightIn(max = 260.dp)
+            .animateContentSize(animationSpec = NetzMotion.SmoothIntSizeSpec),
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
         shadowElevation = 6.dp,
     ) {
         LazyColumn(
@@ -110,6 +128,7 @@ fun MentionAutocompletePanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .netzPressScale(scale = 0.985f)
                             .clickable(onClick = onSelectAll)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -117,9 +136,12 @@ fun MentionAutocompletePanel(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(colors.emeraldSubtle)
-                                .border(1.dp, colors.emerald.copy(alpha = 0.45f), CircleShape),
+                                .border(
+                                    BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.45f)),
+                                    RoundedCornerShape(11.dp),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -132,25 +154,29 @@ fun MentionAutocompletePanel(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "@all",
+                                text = "Упомянуть всех (@all)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Notify everyone in this chat",
+                                text = "Отправить уведомление всем участникам чата",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = colors.emeraldSubtle,
+                            border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.35f)),
                         ) {
                             Text(
-                                text = "All",
+                                text = "Все",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.neonMint,
@@ -159,23 +185,22 @@ fun MentionAutocompletePanel(
                         }
                     }
                     if (filteredMembers.isNotEmpty()) {
-                        HorizontalDivider(
-                            color = colors.border.copy(alpha = 0.6f),
+                        NetzHairlineDivider(
                             modifier = Modifier.padding(horizontal = 14.dp),
                         )
                     }
                 }
             }
 
-            items(
+            itemsIndexed(
                 items = filteredMembers,
-                key = { it.userId },
-            ) { member ->
+                key = { _, member -> member.userId },
+            ) { index, member ->
                 val roleBadge = remember(member.isOwner, member.isAdmin, member.roleLabel) {
                     when {
                         member.roleLabel.isNotBlank() -> member.roleLabel
-                        member.isOwner -> "Owner"
-                        member.isAdmin -> "Admin"
+                        member.isOwner -> "Владелец"
+                        member.isAdmin -> "Админ"
                         else -> null
                     }
                 }
@@ -186,72 +211,81 @@ fun MentionAutocompletePanel(
                     val parts = member.displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                     when {
                         parts.isEmpty() -> "?"
-                        parts.size == 1 -> parts[0].take(2).uppercase(Locale.getDefault())
+                        parts.size == 1 -> parts[0].take(2).uppercase(locale)
                         else -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
                     }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectMention(mentionToken) }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceHighlight)
-                            .border(1.dp, colors.border, CircleShape),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .netzPressScale(scale = 0.985f)
+                            .clickable { onSelectMention(mentionToken) }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = initials,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.emerald,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = member.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val username = member.username?.takeIf { it.isNotBlank() }
-                        if (username != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceHighlight)
+                                .border(BorderStroke(0.5.dp, colors.border.copy(alpha = 0.8f)), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(
-                                text = "@$username",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
+                                text = initials,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.emerald,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = member.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val username = member.username?.takeIf { it.isNotBlank() }
+                            if (username != null) {
+                                Text(
+                                    text = "@$username",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (roleBadge != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (member.isOwner) colors.emeraldSubtle else colors.surfaceHighlight,
+                                border = BorderStroke(
+                                    0.5.dp,
+                                    if (member.isOwner) colors.emerald.copy(alpha = 0.4f) else colors.border.copy(alpha = 0.7f),
+                                ),
+                            ) {
+                                Text(
+                                    text = roleBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (member.isOwner) colors.neonMint else colors.textSecondary,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                     }
-                    if (roleBadge != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (member.isOwner) colors.emeraldSubtle else colors.surfaceHighlight,
-                            border = BorderStroke(
-                                1.dp,
-                                if (member.isOwner) colors.emerald.copy(alpha = 0.4f) else colors.border,
-                            ),
-                        ) {
-                            Text(
-                                text = roleBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (member.isOwner) colors.neonMint else colors.textSecondary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
+                    if (index < filteredMembers.lastIndex) {
+                        NetzHairlineDivider(
+                            modifier = Modifier.padding(start = 62.dp, end = 14.dp),
+                            color = colors.border.copy(alpha = 0.35f),
+                        )
                     }
                 }
             }
@@ -267,15 +301,16 @@ fun BotCommandsPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val normalizedQuery = remember(query) { query.trim().removePrefix("/").lowercase(Locale.getDefault()) }
+    val locale = NetzRussianFormat.LOCALE_RU
+    val normalizedQuery = remember(query) { query.trim().removePrefix("/").lowercase(locale) }
     val filteredCommands = remember(commands, normalizedQuery) {
-        val uniqueCommands = commands.distinctBy { it.command.removePrefix("/").lowercase(Locale.getDefault()) }
+        val uniqueCommands = commands.distinctBy { it.command.removePrefix("/").lowercase(locale) }
         if (normalizedQuery.isEmpty()) {
             uniqueCommands
         } else {
             uniqueCommands.filter { cmd ->
-                cmd.command.removePrefix("/").lowercase(Locale.getDefault()).contains(normalizedQuery) ||
-                    cmd.description.lowercase(Locale.getDefault()).contains(normalizedQuery)
+                cmd.command.removePrefix("/").lowercase(locale).contains(normalizedQuery) ||
+                    cmd.description.lowercase(locale).contains(normalizedQuery)
             }
         }
     }
@@ -285,55 +320,102 @@ fun BotCommandsPanel(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 240.dp),
+            .heightIn(max = 260.dp)
+            .animateContentSize(animationSpec = NetzMotion.SmoothIntSizeSpec),
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
         shadowElevation = 6.dp,
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(vertical = 6.dp),
-        ) {
-            items(
-                items = filteredCommands,
-                key = { it.command.removePrefix("/").lowercase(Locale.getDefault()) },
-            ) { item ->
-                val formattedCommand = remember(item.command) {
-                    if (item.command.startsWith("/")) item.command else "/${item.command}"
-                }
-                Row(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectCommand(formattedCommand) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(colors.emeraldSubtle)
+                        .border(
+                            BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.35f)),
+                            RoundedCornerShape(7.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.surfaceHighlight,
-                        border = BorderStroke(1.dp, colors.border),
-                    ) {
-                        Text(
-                            text = formattedCommand,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.neonMint,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        text = "/",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = colors.neonMint,
                     )
+                }
+                Text(
+                    text = "Команды бота",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textSecondary,
+                )
+            }
+            NetzHairlineDivider()
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                itemsIndexed(
+                    items = filteredCommands,
+                    key = { _, cmd -> cmd.command.removePrefix("/").lowercase(locale) },
+                ) { index, item ->
+                    val formattedCommand = remember(item.command) {
+                        if (item.command.startsWith("/")) item.command else "/${item.command}"
+                    }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .netzPressScale(scale = 0.985f)
+                                .clickable { onSelectCommand(formattedCommand) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceHighlight,
+                                border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.7f)),
+                            ) {
+                                Text(
+                                    text = formattedCommand,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = colors.neonMint,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = item.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (index < filteredCommands.lastIndex) {
+                            NetzHairlineDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                color = colors.border.copy(alpha = 0.35f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -351,21 +433,23 @@ fun InlineBotResultsStrip(
     val colors = NetzTheme.colors
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = NetzMotion.SmoothIntSizeSpec),
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
         shadowElevation = 6.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Inline results",
+                    text = "Результаты бота",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textSecondary,
@@ -383,16 +467,20 @@ fun InlineBotResultsStrip(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier
+                        .size(30.dp)
+                        .netzPressScale(scale = 0.9f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Dismiss inline results",
+                        contentDescription = "Закрыть результаты бота",
                         tint = colors.textMuted,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
+
+            NetzHairlineDivider()
 
             when {
                 isLoading && results.isEmpty() -> {
@@ -417,7 +505,7 @@ fun InlineBotResultsStrip(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No inline results found",
+                            text = "Ничего не найдено",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                         )
@@ -427,7 +515,7 @@ fun InlineBotResultsStrip(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
+                            .padding(top = 10.dp, bottom = 10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -453,7 +541,20 @@ private fun InlineBotResultCard(
     onClick: () -> Unit,
 ) {
     val colors = NetzTheme.colors
-    val displayTitle = result.title.ifBlank { result.description.ifBlank { result.type.uppercase(Locale.getDefault()) } }
+    val typeLabel = remember(result.type) {
+        when (result.type.lowercase(NetzRussianFormat.LOCALE_RU)) {
+            "video" -> "ВИДЕО"
+            "gif", "mpeg4_gif" -> "GIF"
+            "photo" -> "ФОТО"
+            "audio" -> "АУДИО"
+            "voice" -> "ГОЛОС"
+            "sticker" -> "СТИКЕР"
+            "document", "file" -> "ФАЙЛ"
+            "article" -> "СТАТЬЯ"
+            else -> "МЕДИА"
+        }
+    }
+    val displayTitle = result.title.ifBlank { result.description.ifBlank { typeLabel } }
     val isVideoLike = result.type.equals("video", ignoreCase = true) ||
         result.type.equals("gif", ignoreCase = true) ||
         result.type.equals("mpeg4_gif", ignoreCase = true)
@@ -461,10 +562,11 @@ private fun InlineBotResultCard(
     Surface(
         modifier = Modifier
             .width(126.dp)
+            .netzPressScale(scale = 0.95f)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceHighlight,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -483,7 +585,7 @@ private fun InlineBotResultCard(
                     )
                 } else {
                     Text(
-                        text = result.type.uppercase(Locale.getDefault()).take(4),
+                        text = typeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = colors.textMuted,
@@ -500,7 +602,7 @@ private fun InlineBotResultCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
+                            contentDescription = "Воспроизвести",
                             tint = colors.neonMint,
                             modifier = Modifier.size(18.dp),
                         )
@@ -533,46 +635,50 @@ fun SendOptionsMenuAndScheduleDialog(
         expanded = expanded,
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
     ) {
         DropdownMenuItem(
             text = {
                 Text(
-                    text = "Send without sound",
+                    text = "Отправить без звука",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary,
                 )
             },
             leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Notifications,
-                    contentDescription = null,
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.Notifications,
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    cornerRadius = 9.dp,
                 )
             },
+            modifier = Modifier.netzPressScale(scale = 0.97f),
             onClick = {
                 onDismiss()
                 onSendSilent()
             },
         )
-        HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+        NetzHairlineDivider(modifier = Modifier.padding(horizontal = 12.dp))
         DropdownMenuItem(
             text = {
                 Text(
-                    text = "Schedule message",
+                    text = "Отложить отправку",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary,
                 )
             },
             leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.DateRange,
-                    contentDescription = null,
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.DateRange,
                     tint = colors.neonMint,
-                    modifier = Modifier.size(20.dp),
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    cornerRadius = 9.dp,
                 )
             },
+            modifier = Modifier.netzPressScale(scale = 0.97f),
             onClick = {
                 onDismiss()
                 onScheduleClick()
@@ -587,6 +693,7 @@ fun ScheduleSendDialog(
     onConfirmEpochSec: (Int) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val locale = NetzRussianFormat.LOCALE_RU
     val baseDayCalendar = remember {
         Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
@@ -611,7 +718,7 @@ fun ScheduleSendDialog(
     var selectedHour by remember { mutableIntStateOf(initialCalendar.get(Calendar.HOUR_OF_DAY)) }
     var selectedMinute by remember { mutableIntStateOf(initialCalendar.get(Calendar.MINUTE)) }
 
-    val dateFormatter = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    val dateFormatter = remember { SimpleDateFormat("EEE, d MMM", locale) }
     val targetCalendar = remember(baseDayCalendar, selectedDayOffset, selectedHour, selectedMinute) {
         (baseDayCalendar.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, selectedDayOffset)
@@ -627,7 +734,7 @@ fun ScheduleSendDialog(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = colors.surfaceElevated,
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
             tonalElevation = 8.dp,
         ) {
             Column(
@@ -636,15 +743,36 @@ fun ScheduleSendDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Schedule message",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    NetzSquircleIcon(
+                        icon = Icons.Rounded.DateRange,
+                        tint = colors.neonMint,
+                        size = 36.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 11.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Отложить отправку",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = "Выберите удобное время доставки",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                        )
+                    }
+                }
+
+                NetzHairlineDivider()
 
                 Text(
-                    text = "Quick presets",
+                    text = "Быстрый выбор",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
@@ -655,7 +783,7 @@ fun ScheduleSendDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SchedulePresetChip(
-                            label = "+15 min",
+                            label = "+15 мин",
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val epoch = Calendar.getInstance().apply {
@@ -667,7 +795,7 @@ fun ScheduleSendDialog(
                             },
                         )
                         SchedulePresetChip(
-                            label = "+1 hour",
+                            label = "+1 час",
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val epoch = Calendar.getInstance().apply {
@@ -684,7 +812,7 @@ fun ScheduleSendDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SchedulePresetChip(
-                            label = "+3 hours",
+                            label = "+3 часа",
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val epoch = Calendar.getInstance().apply {
@@ -696,7 +824,7 @@ fun ScheduleSendDialog(
                             },
                         )
                         SchedulePresetChip(
-                            label = "Tomorrow 9:00",
+                            label = "Завтра в 9:00",
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val epoch = Calendar.getInstance().apply {
@@ -712,10 +840,10 @@ fun ScheduleSendDialog(
                     }
                 }
 
-                HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                NetzHairlineDivider()
 
                 Text(
-                    text = "Custom date & time",
+                    text = "Своя дата и время",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
@@ -726,23 +854,29 @@ fun ScheduleSendDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompactStepper(
-                        label = "Date",
+                        label = "Дата",
                         value = dateLabel,
                         modifier = Modifier.weight(1.45f),
+                        increaseContentDescription = "Следующий день",
+                        decreaseContentDescription = "Предыдущий день",
                         onIncrement = { selectedDayOffset = (selectedDayOffset + 1).coerceAtMost(365) },
                         onDecrement = { selectedDayOffset = (selectedDayOffset - 1).coerceAtLeast(0) },
                     )
                     CompactStepper(
-                        label = "Hour",
-                        value = String.format(Locale.getDefault(), "%02d", selectedHour),
+                        label = "Часы",
+                        value = String.format(locale, "%02d", selectedHour),
                         modifier = Modifier.weight(0.8f),
+                        increaseContentDescription = "Увеличить часы",
+                        decreaseContentDescription = "Уменьшить часы",
                         onIncrement = { selectedHour = (selectedHour + 1) % 24 },
                         onDecrement = { selectedHour = (selectedHour + 23) % 24 },
                     )
                     CompactStepper(
-                        label = "Min",
-                        value = String.format(Locale.getDefault(), "%02d", selectedMinute),
+                        label = "Мин",
+                        value = String.format(locale, "%02d", selectedMinute),
                         modifier = Modifier.weight(0.8f),
+                        increaseContentDescription = "Увеличить минуты",
+                        decreaseContentDescription = "Уменьшить минуты",
                         onIncrement = { selectedMinute = (selectedMinute + 5) % 60 },
                         onDecrement = { selectedMinute = (selectedMinute + 55) % 60 },
                     )
@@ -755,9 +889,12 @@ fun ScheduleSendDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.netzPressScale(scale = 0.96f),
+                    ) {
                         Text(
-                            text = "Cancel",
+                            text = "Отмена",
                             color = colors.textSecondary,
                         )
                     }
@@ -768,6 +905,7 @@ fun ScheduleSendDialog(
                             val chosenMillis = targetCalendar.timeInMillis.coerceAtLeast(minFutureMillis)
                             onConfirmEpochSec((chosenMillis / 1000L).toInt())
                         },
+                        modifier = Modifier.netzPressScale(scale = 0.96f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.emerald,
                             contentColor = colors.obsidianBg,
@@ -775,7 +913,7 @@ fun ScheduleSendDialog(
                         shape = RoundedCornerShape(10.dp),
                     ) {
                         Text(
-                            text = "Schedule",
+                            text = "Отложить",
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -793,10 +931,12 @@ private fun SchedulePresetChip(
 ) {
     val colors = NetzTheme.colors
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .netzPressScale(scale = 0.95f)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = colors.surfaceHighlight,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -818,6 +958,8 @@ private fun SchedulePresetChip(
 private fun CompactStepper(
     label: String,
     value: String,
+    increaseContentDescription: String,
+    decreaseContentDescription: String,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     modifier: Modifier = Modifier,
@@ -836,7 +978,7 @@ private fun CompactStepper(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = colors.surfaceHighlight,
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -844,32 +986,54 @@ private fun CompactStepper(
             ) {
                 IconButton(
                     onClick = onIncrement,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .netzPressScale(scale = 0.88f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "Increase $label",
+                        contentDescription = increaseContentDescription,
                         tint = colors.neonMint,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                )
+                AnimatedContent(
+                    targetState = value,
+                    transitionSpec = {
+                        ContentTransform(
+                            targetContentEnter = slideInVertically(
+                                animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                                initialOffsetY = { it / 2 },
+                            ) + fadeIn(animationSpec = tween(140)),
+                            initialContentExit = slideOutVertically(
+                                animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                                targetOffsetY = { -it / 2 },
+                            ) + fadeOut(animationSpec = tween(100)),
+                            sizeTransform = SizeTransform(clip = false),
+                        )
+                    },
+                    label = "stepper_value_anim",
+                ) { targetValue ->
+                    Text(
+                        text = targetValue,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
                 IconButton(
                     onClick = onDecrement,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .netzPressScale(scale = 0.88f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Decrease $label",
+                        contentDescription = decreaseContentDescription,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )

@@ -390,7 +390,7 @@ class ChatViewModelAssistAndActionsTest {
         assertEquals(1, msgRepo.sentTextCalls.size)
         assertTrue(msgRepo.sentTextCalls[0].disableNotification)
         assertNull(msgRepo.sentTextCalls[0].scheduleDateEpochSec)
-        assertEquals("Sent without sound", vm.uiState.value.toastMessage)
+        assertEquals("Отправлено без звука", vm.uiState.value.toastMessage)
 
         vm.clearToast()
         vm.onComposerTextChanged("Scheduled hello")
@@ -400,7 +400,7 @@ class ChatViewModelAssistAndActionsTest {
         assertEquals(2, msgRepo.sentTextCalls.size)
         assertFalse(msgRepo.sentTextCalls[1].disableNotification)
         assertEquals(1_800_000_000, msgRepo.sentTextCalls[1].scheduleDateEpochSec)
-        assertEquals("Message scheduled", vm.uiState.value.toastMessage)
+        assertEquals("Сообщение запланировано", vm.uiState.value.toastMessage)
     }
 
     @Test

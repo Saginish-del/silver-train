@@ -2,8 +2,13 @@ package com.netzgram.feature.media
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -35,9 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,10 +61,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -70,6 +82,7 @@ fun FullScreenMediaViewer(
 ) {
     val colors = NetzTheme.colors
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     val initialMedia = remember(fileId, localPath) {
         MediaFile(
@@ -98,10 +111,18 @@ fun FullScreenMediaViewer(
         }
     }
 
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val scale = remember { Animatable(1f) }
+    val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     var showBars by remember { mutableStateOf(true) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = fileState.progress.coerceIn(0f, 1f),
+        animationSpec = NetzMotion.SmoothFloatSpec,
+        label = "media_download_progress",
+    )
+
+    val downloadPercent = (fileState.progress.coerceIn(0f, 1f) * 100).toInt()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -119,103 +140,146 @@ fun FullScreenMediaViewer(
                     detectTapGestures(
                         onTap = { showBars = !showBars },
                         onDoubleTap = { tapOffset ->
-                            if (scale > 1.05f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                            } else {
-                                val targetScale = 2.5f
-                                val centerX = containerSize.width / 2f
-                                val centerY = containerSize.height / 2f
-                                val rawOffset = Offset(
-                                    x = (centerX - tapOffset.x) * (targetScale - 1f),
-                                    y = (centerY - tapOffset.y) * (targetScale - 1f),
-                                )
-                                scale = targetScale
-                                offset = clampOffset(rawOffset, containerSize, targetScale)
+                            coroutineScope.launch {
+                                if (scale.value > 1.05f) {
+                                    launch {
+                                        scale.animateTo(1f, NetzMotion.SmoothFloatSpec)
+                                    }
+                                    launch {
+                                        offset.animateTo(Offset.Zero, NetzMotion.smoothSpring<Offset>())
+                                    }
+                                } else {
+                                    val targetScale = 2.5f
+                                    val centerX = containerSize.width / 2f
+                                    val centerY = containerSize.height / 2f
+                                    val rawOffset = Offset(
+                                        x = (centerX - tapOffset.x) * (targetScale - 1f),
+                                        y = (centerY - tapOffset.y) * (targetScale - 1f),
+                                    )
+                                    val clamped = clampOffset(rawOffset, containerSize, targetScale)
+                                    launch {
+                                        scale.animateTo(targetScale, NetzMotion.SmoothFloatSpec)
+                                    }
+                                    launch {
+                                        offset.animateTo(clamped, NetzMotion.smoothSpring<Offset>())
+                                    }
+                                }
                             }
                         },
                     )
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        val newScale = (scale * zoom).coerceIn(1f, 4f)
-                        val newOffset = if (newScale > 1f) {
-                            clampOffset(offset + pan, containerSize, newScale)
-                        } else {
-                            Offset.Zero
+                        coroutineScope.launch {
+                            val newScale = (scale.value * zoom).coerceIn(1f, 4f)
+                            val newOffset = if (newScale > 1f) {
+                                clampOffset(offset.value + pan, containerSize, newScale)
+                            } else {
+                                Offset.Zero
+                            }
+                            scale.snapTo(newScale)
+                            offset.snapTo(newOffset)
                         }
-                        scale = newScale
-                        offset = newOffset
                     }
                 },
         ) {
             if (effectivePath != null) {
                 AsyncImage(
                     model = File(effectivePath),
-                    contentDescription = caption.ifBlank { "Full screen media" },
+                    contentDescription = caption.ifBlank { "Изображение на весь экран" },
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
+                            scaleX = scale.value
+                            scaleY = scale.value
+                            translationX = offset.value.x
+                            translationY = offset.value.y
                         },
                 )
             } else {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                val isLoading = fileState.isDownloading || (fileId > 0 && fileState.canBeDownloaded)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (fileState.isDownloading || (fileId > 0 && fileState.canBeDownloaded)) {
-                        if (fileState.totalSize > 0L) {
-                            CircularProgressIndicator(
-                                progress = { fileState.progress },
-                                color = colors.emerald,
-                                trackColor = colors.surfaceHighlight,
+                    if (isLoading) {
+                        NetzShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(4f / 3f),
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (fileState.totalSize > 0L) {
+                                CircularProgressIndicator(
+                                    progress = { animatedProgress },
+                                    color = colors.emerald,
+                                    trackColor = colors.surfaceHighlight,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Загрузка $downloadPercent%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textPrimary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = NetzRussianFormat.formatBytes(fileState.totalSize),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary,
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    color = colors.emerald,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Загрузка медиафайла…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BrokenImage,
+                                contentDescription = "Медиафайл недоступен",
+                                tint = colors.textMuted,
                                 modifier = Modifier.size(48.dp),
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Downloading ${(fileState.progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                            )
-                        } else {
-                            CircularProgressIndicator(
-                                color = colors.emerald,
-                                modifier = Modifier.size(48.dp),
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Loading media…",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Медиафайл недоступен",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary,
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.BrokenImage,
-                            contentDescription = null,
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(48.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Media unavailable",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                        )
                     }
                 }
             }
 
             AnimatedVisibility(
                 visible = showBars,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = slideInVertically(
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    initialOffsetY = { -it },
+                ) + fadeIn(animationSpec = NetzMotion.SmoothFloatSpec),
+                exit = slideOutVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    targetOffsetY = { -it },
+                ) + fadeOut(animationSpec = NetzMotion.SnappyFloatSpec),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Column(
@@ -238,22 +302,25 @@ fun FullScreenMediaViewer(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onDismiss) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.netzPressScale(scale = 0.9f),
+                        ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = "Назад",
                                 tint = Color.White,
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Media",
+                                text = "Медиафайл",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
                             )
                             if (fileState.isDownloading && fileState.totalSize > 0L) {
                                 Text(
-                                    text = "Downloading ${(fileState.progress * 100).toInt()}%",
+                                    text = "Загрузка $downloadPercent%",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.neonMint,
                                 )
@@ -261,18 +328,26 @@ fun FullScreenMediaViewer(
                         }
                         IconButton(
                             enabled = effectivePath != null,
+                            modifier = Modifier.netzPressScale(
+                                scale = 0.9f,
+                                enabled = effectivePath != null,
+                            ),
                             onClick = {
                                 effectivePath?.let { path ->
                                     val result = MediaFileHelper.shareFile(context, path, "image/*")
                                     if (result is AppResult.Error) {
-                                        Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            result.message.ifBlank { "Не удалось поделиться файлом" },
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 }
                             },
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
-                                contentDescription = "Share",
+                                contentDescription = "Поделиться",
                                 tint = if (effectivePath != null) Color.White else Color.White.copy(alpha = 0.35f),
                             )
                         }
@@ -281,7 +356,7 @@ fun FullScreenMediaViewer(
                     if (fileState.isDownloading) {
                         if (fileState.totalSize > 0L) {
                             LinearProgressIndicator(
-                                progress = { fileState.progress },
+                                progress = { animatedProgress },
                                 color = colors.emerald,
                                 trackColor = Color.White.copy(alpha = 0.15f),
                                 modifier = Modifier
@@ -303,8 +378,14 @@ fun FullScreenMediaViewer(
 
             AnimatedVisibility(
                 visible = showBars && caption.isNotBlank(),
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = slideInVertically(
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    initialOffsetY = { it },
+                ) + fadeIn(animationSpec = NetzMotion.SmoothFloatSpec),
+                exit = slideOutVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    targetOffsetY = { it },
+                ) + fadeOut(animationSpec = NetzMotion.SnappyFloatSpec),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Box(

@@ -11,15 +11,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzTheme
 import com.netzgram.core.model.MessageEditRevision
 import com.netzgram.core.model.VaultDeletedMessage
 import com.netzgram.core.model.VaultEditedMessage
 import com.netzgram.core.model.toPlainText
 import com.netzgram.core.model.toPreviewText
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 enum class DiffKind {
     UNCHANGED,
@@ -168,58 +166,58 @@ fun formatVaultExportText(
 ): String {
     val generatedAt = formatExportTimestampMillis(System.currentTimeMillis())
     val sb = StringBuilder()
-    sb.appendLine("Netzgram Anti-Delete & Edit Vault Export")
-    sb.appendLine("Generated: $generatedAt")
-    sb.appendLine("Deleted Messages: ${deleted.size}")
-    sb.appendLine("Edited Messages: ${edited.size}")
+    sb.appendLine("Экспорт Сейфа Netzgram (удалённые и изменённые сообщения)")
+    sb.appendLine("Сформировано: $generatedAt")
+    sb.appendLine("Удалённых сообщений: ${deleted.size}")
+    sb.appendLine("Изменённых сообщений: ${edited.size}")
     sb.appendLine("========================================")
 
     if (deleted.isEmpty() && edited.isEmpty()) {
         sb.appendLine()
-        sb.appendLine("No vault entries selected for export.")
+        sb.appendLine("Нет записей в Сейфе для экспорта.")
         return sb.toString().trimEnd()
     }
 
     if (deleted.isNotEmpty()) {
         sb.appendLine()
-        sb.appendLine("--- DELETED MESSAGES (${deleted.size}) ---")
+        sb.appendLine("--- УДАЛЁННЫЕ СООБЩЕНИЯ (${deleted.size}) ---")
         deleted.forEachIndexed { index, item ->
-            val chatName = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
-            val sender = item.message.senderName.ifBlank { "User #${item.message.senderId}" }
+            val chatName = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
+            val sender = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" }
             val plain = item.message.body.toPlainText().ifBlank { item.message.body.toPreviewText() }
             sb.appendLine()
-            sb.appendLine("[D${index + 1}] $chatName (Chat ID: ${item.chatId})")
-            sb.appendLine("Message ID: ${item.message.id}")
-            sb.appendLine("Sender: $sender")
-            sb.appendLine("Date: ${formatExportTimestampEpochSec(item.message.dateEpochSec)}")
-            sb.appendLine("Content:")
-            sb.appendLine(plain.ifBlank { "(Empty message)" })
+            sb.appendLine("[D${index + 1}] $chatName (ID чата: ${item.chatId})")
+            sb.appendLine("ID сообщения: ${item.message.id}")
+            sb.appendLine("Отправитель: $sender")
+            sb.appendLine("Дата: ${formatExportTimestampEpochSec(item.message.dateEpochSec)}")
+            sb.appendLine("Содержимое:")
+            sb.appendLine(plain.ifBlank { "(Пустое сообщение)" })
             sb.appendLine("----------------------------------------")
         }
     }
 
     if (edited.isNotEmpty()) {
         sb.appendLine()
-        sb.appendLine("--- EDITED MESSAGES (${edited.size}) ---")
+        sb.appendLine("--- ИЗМЕНЁННЫЕ СООБЩЕНИЯ (${edited.size}) ---")
         edited.forEachIndexed { index, item ->
-            val chatName = item.chatTitle.ifBlank { "Chat #${item.chatId}" }
-            val sender = item.message.senderName.ifBlank { "User #${item.message.senderId}" }
+            val chatName = item.chatTitle.ifBlank { "Чат #${item.chatId}" }
+            val sender = item.message.senderName.ifBlank { "Пользователь #${item.message.senderId}" }
             val plain = item.message.body.toPlainText().ifBlank { item.message.body.toPreviewText() }
             val chronologicalRevisions = item.revisions.sortedWith(
                 compareBy<MessageEditRevision>({ it.editedAtEpochSec }, { it.id }),
             )
             sb.appendLine()
-            sb.appendLine("[E${index + 1}] $chatName (Chat ID: ${item.chatId})")
-            sb.appendLine("Message ID: ${item.message.id}")
-            sb.appendLine("Sender: $sender")
-            sb.appendLine("Original Date: ${formatExportTimestampEpochSec(item.message.dateEpochSec)}")
+            sb.appendLine("[E${index + 1}] $chatName (ID чата: ${item.chatId})")
+            sb.appendLine("ID сообщения: ${item.message.id}")
+            sb.appendLine("Отправитель: $sender")
+            sb.appendLine("Исходная дата: ${formatExportTimestampEpochSec(item.message.dateEpochSec)}")
             if (item.message.editDateEpochSec > 0) {
-                sb.appendLine("Last Edited: ${formatExportTimestampEpochSec(item.message.editDateEpochSec)}")
+                sb.appendLine("Последнее изменение: ${formatExportTimestampEpochSec(item.message.editDateEpochSec)}")
             }
-            sb.appendLine("Current Content:")
-            sb.appendLine(plain.ifBlank { "(Empty message)" })
+            sb.appendLine("Текущее содержимое:")
+            sb.appendLine(plain.ifBlank { "(Пустое сообщение)" })
             if (chronologicalRevisions.isNotEmpty()) {
-                sb.appendLine("Previous Revisions (${chronologicalRevisions.size}):")
+                sb.appendLine("Предыдущие версии (${NetzRussianFormat.formatRevisions(chronologicalRevisions.size)}):")
                 chronologicalRevisions.forEachIndexed { revIndex, rev ->
                     sb.appendLine(
                         "  #${revIndex + 1} [${formatExportTimestampEpochSec(rev.editedAtEpochSec)}]: ${rev.previousText}",
@@ -291,11 +289,10 @@ fun VaultEditDiffView(
 }
 
 private fun formatExportTimestampEpochSec(epochSec: Int): String {
-    if (epochSec <= 0) return "Unknown date"
-    return formatExportTimestampMillis(epochSec.toLong() * 1000L)
+    if (epochSec <= 0) return "Неизвестная дата"
+    return NetzRussianFormat.formatExactDateTime(epochSec)
 }
 
 private fun formatExportTimestampMillis(millis: Long): String {
-    val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-    return formatter.format(Date(millis))
+    return NetzRussianFormat.formatExactDateTime((millis / 1000L).toInt())
 }

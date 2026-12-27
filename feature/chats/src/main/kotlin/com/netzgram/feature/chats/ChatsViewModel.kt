@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AuthRepository
 import com.netzgram.core.model.ChatFilter
@@ -56,19 +57,19 @@ sealed interface ChatTab {
     data class BuiltIn(val filter: ChatFilter) : ChatTab {
         override val stableKey: String = "builtin_${filter.name}"
         override val label: String = when (filter) {
-            ChatFilter.ALL -> "All"
-            ChatFilter.PRIVATE -> "Private"
-            ChatFilter.GROUPS -> "Groups"
-            ChatFilter.CHANNELS -> "Channels"
-            ChatFilter.BOTS -> "Bots"
-            ChatFilter.UNREAD -> "Unread"
+            ChatFilter.ALL -> "Все"
+            ChatFilter.PRIVATE -> "Личные"
+            ChatFilter.GROUPS -> "Группы"
+            ChatFilter.CHANNELS -> "Каналы"
+            ChatFilter.BOTS -> "Боты"
+            ChatFilter.UNREAD -> "Непрочитанные"
         }
     }
 
     @Immutable
     data class TelegramFolder(val folder: TelegramChatFolder) : ChatTab {
         override val stableKey: String = "folder_${folder.id}"
-        override val label: String = folder.title.ifBlank { "Folder" }
+        override val label: String = folder.title.ifBlank { "Папка" }
     }
 }
 
@@ -1056,7 +1057,7 @@ class ChatsViewModel(
             ?: chatRepository.archivedChats.value.firstOrNull { it.id == chatId }
             ?: ChatSummary(
                 id = chatId,
-                title = "Locked Chat",
+                title = "Заблокированный чат",
                 kind = ChatKind.PRIVATE,
             )
         requestPinForOpen(knownChat, targetMessageId = messageId)
@@ -1085,12 +1086,12 @@ class ChatsViewModel(
     fun submitChatLockPin(pin: String): Long? {
         val action = _uiState.value.pendingPinAction ?: return null
         if (pin.isEmpty()) {
-            _uiState.update { it.copy(pinErrorMessage = "Enter your PIN") }
+            _uiState.update { it.copy(pinErrorMessage = "Введите код-пароль") }
             return null
         }
         val verified = settingsRepository.verifyChatLockPin(pin)
         if (!verified) {
-            _uiState.update { it.copy(pinErrorMessage = "Incorrect PIN. Try again.") }
+            _uiState.update { it.copy(pinErrorMessage = "Неверный код-пароль. Попробуйте ещё раз.") }
             return null
         }
         _uiState.update {
@@ -1303,17 +1304,12 @@ class ChatsViewModel(
             today: LocalDate,
             zoneId: ZoneId,
             showTimeWithSeconds: Boolean,
-        ): String {
-            if (epochSec <= 0) return ""
-            val zoned = Instant.ofEpochSecond(epochSec.toLong()).atZone(zoneId)
-            val msgDate = zoned.toLocalDate()
-            val timeFormatter = if (showTimeWithSeconds) TIME_WITH_SECONDS_FORMATTER else TIME_FORMATTER
-            return when {
-                msgDate == today -> zoned.format(timeFormatter)
-                msgDate == today.minusDays(1) -> "Yesterday"
-                else -> zoned.format(DATE_FORMATTER)
-            }
-        }
+        ): String = NetzRussianFormat.formatChatListTimestamp(
+            epochSec = epochSec,
+            today = today,
+            zoneId = zoneId,
+            showTimeWithSeconds = showTimeWithSeconds,
+        )
 
         private fun formatPreviewMessageTime(
             epochSec: Int,

@@ -43,9 +43,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,9 +76,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.netzgram.core.designsystem.NetzAvatar
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzSectionCard
+import com.netzgram.core.designsystem.NetzShimmerBox
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatProfileInfo
@@ -96,10 +100,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 data class ChatProfileUiState(
     val chatId: Long,
@@ -205,7 +205,7 @@ class ChatProfileViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
-                            errorMessage = result.message.ifBlank { "Failed to load profile" },
+                            errorMessage = result.message.ifBlank { "Не удалось загрузить профиль" },
                         )
                     }
                 }
@@ -254,7 +254,7 @@ class ChatProfileViewModel(
                         state.copy(
                             profile = state.profile?.copy(isMuted = targetMute),
                             isActionInProgress = false,
-                            snackbarMessage = if (targetMute) "Notifications muted" else "Notifications unmuted",
+                            snackbarMessage = if (targetMute) "Уведомления отключены" else "Уведомления включены",
                         )
                     }
                 }
@@ -262,7 +262,7 @@ class ChatProfileViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isActionInProgress = false,
-                            snackbarMessage = result.message.ifBlank { "Failed to update mute status" },
+                            snackbarMessage = result.message.ifBlank { "Не удалось изменить настройки уведомлений" },
                         )
                     }
                 }
@@ -282,7 +282,7 @@ class ChatProfileViewModel(
                         state.copy(
                             profile = state.profile?.copy(isPinned = targetPin),
                             isActionInProgress = false,
-                            snackbarMessage = if (targetPin) "Chat pinned" else "Chat unpinned",
+                            snackbarMessage = if (targetPin) "Чат закреплён" else "Чат откреплён",
                         )
                     }
                 }
@@ -290,7 +290,7 @@ class ChatProfileViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isActionInProgress = false,
-                            snackbarMessage = result.message.ifBlank { "Failed to update pin status" },
+                            snackbarMessage = result.message.ifBlank { "Не удалось изменить закрепление чата" },
                         )
                     }
                 }
@@ -306,9 +306,9 @@ class ChatProfileViewModel(
             settingsRepository.setChatLocked(chatId, targetLocked)
             _uiState.update { state ->
                 val message = when {
-                    !targetLocked -> "Chat unlocked"
-                    state.hasChatLockPin -> "Chat locked with PIN"
-                    else -> "Chat locked (set a PIN in Settings to protect)"
+                    !targetLocked -> "Защита код-паролем отключена"
+                    state.hasChatLockPin -> "Чат защищён код-паролем"
+                    else -> "Чат заблокирован (задайте код-пароль в настройках)"
                 }
                 state.copy(
                     isChatLocked = targetLocked,
@@ -381,11 +381,11 @@ fun ChatProfileScreen(
 
     val profile = uiState.profile
     val topBarTitle = when {
-        profile == null -> "Info"
-        profile.isBot -> "Bot Info"
-        profile.kind == ChatKind.CHANNEL -> "Channel Info"
-        profile.kind == ChatKind.BASIC_GROUP || profile.kind == ChatKind.SUPERGROUP -> "Group Info"
-        else -> "Profile"
+        profile == null -> "Профиль"
+        profile.isBot -> "О боте"
+        profile.kind == ChatKind.CHANNEL -> "О канале"
+        profile.kind == ChatKind.BASIC_GROUP || profile.kind == ChatKind.SUPERGROUP -> "О группе"
+        else -> "Профиль"
     }
 
     Scaffold(
@@ -414,25 +414,32 @@ fun ChatProfileScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.netzPressScale(scale = 0.9f),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = "Назад",
                             tint = colors.textPrimary,
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        modifier = Modifier.netzPressScale(scale = 0.9f),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
+                            contentDescription = "Обновить",
                             tint = colors.textSecondary,
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.surface,
+                    containerColor = netzTranslucentBarColor(),
+                    scrolledContainerColor = netzTranslucentBarColor(alpha = 0.96f),
                     titleContentColor = colors.textPrimary,
                 ),
             )
@@ -456,7 +463,7 @@ fun ChatProfileScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         NetzErrorBanner(
-                            message = uiState.errorMessage ?: "Failed to load profile",
+                            message = uiState.errorMessage ?: "Не удалось загрузить профиль",
                             onRetry = { viewModel.refresh() },
                         )
                     }
@@ -482,23 +489,23 @@ fun ChatProfileScreen(
                                 avatarLocalPath = uiState.avatarLocalPath,
                                 onCopyUsername = { username ->
                                     copyToClipboard(
-                                        "Username",
+                                        "Имя пользователя",
                                         "@$username",
-                                        "Copied @$username",
+                                        "Скопировано: @$username",
                                     )
                                 },
                                 onCopyId = { id ->
                                     copyToClipboard(
-                                        "Chat ID",
+                                        "ID чата",
                                         id.toString(),
-                                        "ID copied: $id",
+                                        "ID скопирован: $id",
                                     )
                                 },
                                 onCopyDc = { dcId ->
                                     copyToClipboard(
-                                        "Data Center",
+                                        "Дата-центр",
                                         "DC $dcId",
-                                        "Copied DC $dcId",
+                                        "Скопировано: DC $dcId",
                                     )
                                 },
                             )
@@ -515,9 +522,9 @@ fun ChatProfileScreen(
                                 onCopyUsernameOrLink = { username ->
                                     val link = "https://t.me/$username"
                                     copyToClipboard(
-                                        "Link",
+                                        "Ссылка",
                                         link,
-                                        "Copied $link",
+                                        "Ссылка скопирована",
                                     )
                                 },
                             )
@@ -527,14 +534,20 @@ fun ChatProfileScreen(
                             item(key = "about") {
                                 val aboutText = profile.description.orEmpty().trim()
                                 val sectionTitle = when {
-                                    profile.isBot -> "About Bot"
-                                    profile.kind == ChatKind.PRIVATE || profile.kind == ChatKind.SECRET -> "Bio"
-                                    else -> "Description"
+                                    profile.isBot -> "О боте"
+                                    profile.kind == ChatKind.PRIVATE || profile.kind == ChatKind.SECRET -> "О себе"
+                                    else -> "Описание"
+                                }
+                                val copyFeedback = when {
+                                    profile.isBot -> "Описание бота скопировано"
+                                    profile.kind == ChatKind.PRIVATE || profile.kind == ChatKind.SECRET -> "Текст «О себе» скопирован"
+                                    else -> "Описание скопировано"
                                 }
                                 NetzSectionCard(title = sectionTitle) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .netzPressScale(scale = 0.985f)
                                             .clip(RoundedCornerShape(10.dp))
                                             .combinedClickable(
                                                 onClick = {},
@@ -542,7 +555,7 @@ fun ChatProfileScreen(
                                                     copyToClipboard(
                                                         sectionTitle,
                                                         aboutText,
-                                                        "$sectionTitle copied",
+                                                        copyFeedback,
                                                     )
                                                 },
                                             ),
@@ -559,14 +572,16 @@ fun ChatProfileScreen(
                                                 copyToClipboard(
                                                     sectionTitle,
                                                     aboutText,
-                                                    "$sectionTitle copied",
+                                                    copyFeedback,
                                                 )
                                             },
-                                            modifier = Modifier.size(32.dp),
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .netzPressScale(scale = 0.88f),
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ContentCopy,
-                                                contentDescription = "Copy $sectionTitle",
+                                                contentDescription = "Копировать",
                                                 tint = colors.textSecondary,
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -582,10 +597,10 @@ fun ChatProfileScreen(
                                 hidePhoneNumber = uiState.hidePhoneNumber,
                                 isChatLocked = uiState.isChatLocked,
                                 onCopyPhone = { phone ->
-                                    copyToClipboard("Phone", phone, "Phone copied")
+                                    copyToClipboard("Телефон", phone, "Номер телефона скопирован")
                                 },
                                 onCopyUsername = { username ->
-                                    copyToClipboard("Username", "@$username", "Copied @$username")
+                                    copyToClipboard("Имя пользователя", "@$username", "Скопировано: @$username")
                                 },
                             )
                         }
@@ -611,7 +626,7 @@ fun ChatProfileScreen(
                                                 ?.takeIf { it.isNotBlank() }
                                                 ?.let { "@$it" }
                                                 ?: member.displayName
-                                            copyToClipboard("Member", target, "Copied $target")
+                                            copyToClipboard("Участник", target, "Скопировано: $target")
                                         },
                                         modifier = Modifier.clip(RoundedCornerShape(18.dp)),
                                     )
@@ -680,7 +695,7 @@ private fun ProfileHeroCard(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = profile.title.ifBlank { "Chat" },
+                        text = profile.title.ifBlank { "Чат" },
                         style = MaterialTheme.typography.headlineSmall,
                         color = colors.textPrimary,
                         textAlign = TextAlign.Center,
@@ -692,7 +707,7 @@ private fun ProfileHeroCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Rounded.Verified,
-                            contentDescription = "Verified",
+                            contentDescription = "Подтверждено",
                             tint = colors.neonMint,
                             modifier = Modifier.size(20.dp),
                         )
@@ -704,6 +719,7 @@ private fun ProfileHeroCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier
+                            .netzPressScale(scale = 0.94f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { onCopyUsername(cleanUsername) }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -735,6 +751,7 @@ private fun ProfileHeroCard(
                 ) {
                     Surface(
                         modifier = Modifier
+                            .netzPressScale(scale = 0.94f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { onCopyId(profile.chatId) },
                         shape = RoundedCornerShape(10.dp),
@@ -756,7 +773,7 @@ private fun ProfileHeroCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = "Copy ID",
+                                contentDescription = "Копировать ID",
                                 tint = colors.emerald,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -767,6 +784,7 @@ private fun ProfileHeroCard(
                     if (dcId != null && dcId > 0) {
                         Surface(
                             modifier = Modifier
+                                .netzPressScale(scale = 0.94f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onCopyDc(dcId) },
                             shape = RoundedCornerShape(10.dp),
@@ -779,7 +797,7 @@ private fun ProfileHeroCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Dns,
-                                    contentDescription = "Data Center",
+                                    contentDescription = "Дата-центр",
                                     tint = colors.emerald,
                                     modifier = Modifier.size(13.dp),
                                 )
@@ -811,13 +829,15 @@ private fun QuickActionsRow(
     onToggleLock: () -> Unit,
     onCopyUsernameOrLink: (String) -> Unit,
 ) {
+    val colors = NetzTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         QuickActionCard(
             icon = if (profile.isMuted) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-            label = if (profile.isMuted) "Unmute" else "Mute",
+            label = if (profile.isMuted) "Вкл. звук" else "Выкл. звук",
+            tint = if (profile.isMuted) colors.neonMint else Color(0xFF5C9DFF),
             isActive = profile.isMuted,
             enabled = !isBusy,
             onClick = onToggleMute,
@@ -825,7 +845,8 @@ private fun QuickActionsRow(
         )
         QuickActionCard(
             icon = Icons.Rounded.PushPin,
-            label = if (profile.isPinned) "Unpin" else "Pin",
+            label = if (profile.isPinned) "Открепить" else "Закрепить",
+            tint = if (profile.isPinned) colors.neonMint else Color(0xFFFFB020),
             isActive = profile.isPinned,
             enabled = !isBusy,
             onClick = onTogglePin,
@@ -833,7 +854,8 @@ private fun QuickActionsRow(
         )
         QuickActionCard(
             icon = if (isChatLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            label = if (isChatLocked) "Unlock" else "Lock",
+            label = "Код-пароль",
+            tint = if (isChatLocked) colors.neonMint else Color(0xFFAB7CFF),
             isActive = isChatLocked,
             enabled = !isBusy,
             onClick = onToggleLock,
@@ -843,7 +865,8 @@ private fun QuickActionsRow(
         if (username != null) {
             QuickActionCard(
                 icon = Icons.Rounded.Link,
-                label = "Link",
+                label = "Ссылка",
+                tint = colors.emerald,
                 isActive = false,
                 enabled = true,
                 onClick = { onCopyUsernameOrLink(username) },
@@ -857,6 +880,7 @@ private fun QuickActionsRow(
 private fun QuickActionCard(
     icon: ImageVector,
     label: String,
+    tint: Color,
     isActive: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -869,6 +893,7 @@ private fun QuickActionCard(
 
     Surface(
         modifier = modifier
+            .netzPressScale(scale = 0.94f, enabled = enabled)
             .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -878,20 +903,22 @@ private fun QuickActionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp, horizontal = 6.dp),
+                .padding(vertical = 12.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                imageVector = icon,
+            NetzSquircleIcon(
+                icon = icon,
+                tint = if (enabled) tint else colors.textMuted,
+                size = 34.dp,
+                iconSize = 18.dp,
+                cornerRadius = 10.dp,
                 contentDescription = label,
-                tint = if (enabled) contentColor else colors.textMuted,
-                modifier = Modifier.size(22.dp),
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                 color = if (enabled) contentColor else colors.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -910,12 +937,12 @@ private fun ProfileDetailsCard(
 ) {
     val colors = NetzTheme.colors
     val typeLabel = when {
-        profile.isBot -> "Bot"
-        profile.kind == ChatKind.CHANNEL -> "Broadcast Channel"
-        profile.kind == ChatKind.SUPERGROUP -> "Supergroup"
-        profile.kind == ChatKind.BASIC_GROUP -> "Group"
-        profile.kind == ChatKind.SECRET -> "Secret Chat"
-        else -> "Private Chat"
+        profile.isBot -> "Бот"
+        profile.kind == ChatKind.CHANNEL -> "Канал"
+        profile.kind == ChatKind.SUPERGROUP -> "Супергруппа"
+        profile.kind == ChatKind.BASIC_GROUP -> "Группа"
+        profile.kind == ChatKind.SECRET -> "Секретный чат"
+        else -> "Личный чат"
     }
     val typeIcon = when {
         profile.isBot -> Icons.Rounded.SmartToy
@@ -925,28 +952,26 @@ private fun ProfileDetailsCard(
         else -> Icons.Rounded.Person
     }
     val permissionLabel = if (profile.canSendMessages) {
-        "Messaging enabled"
+        "Отправка сообщений разрешена"
     } else {
-        "Read-only channel"
+        "Только чтение"
     }
 
-    NetzSectionCard(title = "Details") {
+    NetzSectionCard(title = "Подробности") {
         DetailRow(
             icon = typeIcon,
-            label = "Type",
+            iconTint = Color(0xFF5C9DFF),
+            label = "Тип",
             value = typeLabel,
         )
 
         val cleanUsername = profile.username?.removePrefix("@")?.takeIf { it.isNotBlank() }
         if (cleanUsername != null) {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = colors.border,
-                thickness = 0.5.dp,
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
             DetailRow(
                 icon = Icons.Rounded.AlternateEmail,
-                label = "Username",
+                iconTint = colors.emerald,
+                label = "Имя пользователя",
                 value = "@$cleanUsername",
                 valueColor = colors.emerald,
                 onClick = { onCopyUsername(cleanUsername) },
@@ -955,66 +980,51 @@ private fun ProfileDetailsCard(
 
         if (!profile.phoneNumber.isNullOrBlank() && !hidePhoneNumber) {
             val phone = profile.phoneNumber.orEmpty()
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = colors.border,
-                thickness = 0.5.dp,
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
             DetailRow(
                 icon = Icons.Rounded.Phone,
-                label = "Phone",
+                iconTint = Color(0xFF34C759),
+                label = "Телефон",
                 value = phone,
                 onClick = { onCopyPhone(phone) },
             )
         }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 10.dp),
-            color = colors.border,
-            thickness = 0.5.dp,
-        )
+        NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
         DetailRow(
             icon = Icons.Rounded.ChatBubbleOutline,
-            label = "Permissions",
+            iconTint = Color(0xFFFF9F0A),
+            label = "Права",
             value = permissionLabel,
         )
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 10.dp),
-            color = colors.border,
-            thickness = 0.5.dp,
-        )
+        NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
         DetailRow(
             icon = if (isChatLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            label = "Chat Lock",
-            value = if (isChatLocked) "Locked" else "Unlocked",
+            iconTint = Color(0xFFAB7CFF),
+            label = "Код-пароль",
+            value = if (isChatLocked) "Включён" else "Выключен",
             valueColor = if (isChatLocked) colors.neonMint else colors.textPrimary,
         )
 
         val dcId = profile.dcId
         if (dcId != null && dcId > 0) {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = colors.border,
-                thickness = 0.5.dp,
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
             DetailRow(
                 icon = Icons.Rounded.Dns,
-                label = "Data Center",
+                iconTint = Color(0xFF2CC295),
+                label = "Дата-центр",
                 value = "DC $dcId",
                 valueColor = colors.neonMint,
                 isMonospace = true,
             )
         }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 10.dp),
-            color = colors.border,
-            thickness = 0.5.dp,
-        )
+        NetzHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
         DetailRow(
             icon = Icons.Rounded.Info,
-            label = "Peer ID",
+            iconTint = Color(0xFF64D2FF),
+            label = "ID чата",
             value = profile.chatId.toString(),
             isMonospace = true,
         )
@@ -1024,6 +1034,7 @@ private fun ProfileDetailsCard(
 @Composable
 private fun DetailRow(
     icon: ImageVector,
+    iconTint: Color,
     label: String,
     value: String,
     valueColor: Color? = null,
@@ -1034,6 +1045,7 @@ private fun DetailRow(
     val rowModifier = if (onClick != null) {
         Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.98f)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp)
@@ -1047,20 +1059,14 @@ private fun DetailRow(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceElevated),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = colors.emerald,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        NetzSquircleIcon(
+            icon = icon,
+            tint = iconTint,
+            size = 36.dp,
+            iconSize = 18.dp,
+            cornerRadius = 11.dp,
+            contentDescription = label,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1090,7 +1096,8 @@ private fun ProfileLoadingState() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
@@ -1102,53 +1109,103 @@ private fun ProfileLoadingState() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 32.dp),
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
+                NetzShimmerBox(
+                    modifier = Modifier.size(96.dp),
+                    shape = CircleShape,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                NetzShimmerBox(
                     modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceElevated),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        color = colors.emerald,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(34.dp),
+                        .width(168.dp)
+                        .height(20.dp),
+                    shape = RoundedCornerShape(8.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                NetzShimmerBox(
+                    modifier = Modifier
+                        .width(116.dp)
+                        .height(14.dp),
+                    shape = RoundedCornerShape(6.dp),
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NetzShimmerBox(
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(28.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    NetzShimmerBox(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .height(28.dp),
+                        shape = RoundedCornerShape(10.dp),
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Box(
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            repeat(3) {
+                NetzShimmerBox(
                     modifier = Modifier
-                        .width(160.dp)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.surfaceElevated),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .width(110.dp)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfaceElevated),
+                        .weight(1f)
+                        .height(74.dp),
+                    shape = RoundedCornerShape(16.dp),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(
+
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
         ) {
-            repeat(3) {
-                Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NetzShimmerBox(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(68.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surface),
+                        .width(110.dp)
+                        .height(14.dp),
+                    shape = RoundedCornerShape(6.dp),
                 )
+                repeat(4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NetzShimmerBox(
+                            modifier = Modifier.size(36.dp),
+                            shape = RoundedCornerShape(11.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NetzShimmerBox(
+                                modifier = Modifier
+                                    .width(92.dp)
+                                    .height(10.dp),
+                                shape = RoundedCornerShape(5.dp),
+                            )
+                            NetzShimmerBox(
+                                modifier = Modifier
+                                    .width(156.dp)
+                                    .height(13.dp),
+                                shape = RoundedCornerShape(6.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1156,63 +1213,27 @@ private fun ProfileLoadingState() {
 
 private fun formatProfileSubtitle(profile: ChatProfileInfo): String {
     return when {
-        profile.isBot -> "bot"
+        profile.isBot -> "бот"
         profile.kind == ChatKind.CHANNEL -> {
             val count = profile.memberCount ?: 0
             if (count > 0) {
-                "${formatCountWithSpaces(count)} subscribers"
+                NetzRussianFormat.formatSubscribers(count)
             } else {
-                "channel"
+                "канал"
             }
         }
         profile.kind == ChatKind.BASIC_GROUP || profile.kind == ChatKind.SUPERGROUP -> {
             val count = profile.memberCount ?: 0
             if (count > 0) {
-                "${formatCountWithSpaces(count)} members"
+                NetzRussianFormat.formatMembers(count)
             } else {
-                "group"
+                "группа"
             }
         }
-        else -> formatUserPresence(profile.presence, profile.lastSeenEpochSec)
-    }
-}
-
-private fun formatCountWithSpaces(count: Int): String {
-    val raw = count.toString()
-    val sb = StringBuilder()
-    for (i in raw.indices) {
-        if (i > 0 && (raw.length - i) % 3 == 0) {
-            sb.append(' ')
-        }
-        sb.append(raw[i])
-    }
-    return sb.toString()
-}
-
-private fun formatUserPresence(presence: UserPresence, lastSeenEpochSec: Int?): String {
-    return when (presence) {
-        UserPresence.ONLINE -> "online"
-        UserPresence.RECENTLY -> "last seen recently"
-        UserPresence.LAST_WEEK -> "last seen within a week"
-        UserPresence.LAST_MONTH -> "last seen within a month"
-        UserPresence.OFFLINE -> {
-            if (lastSeenEpochSec != null && lastSeenEpochSec > 0) {
-                val seenDate = Date(lastSeenEpochSec.toLong() * 1000L)
-                val nowCal = Calendar.getInstance()
-                val seenCal = Calendar.getInstance().apply { time = seenDate }
-                val sameDay = nowCal.get(Calendar.YEAR) == seenCal.get(Calendar.YEAR) &&
-                    nowCal.get(Calendar.DAY_OF_YEAR) == seenCal.get(Calendar.DAY_OF_YEAR)
-                val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-                if (sameDay) {
-                    "last seen today at ${timeFmt.format(seenDate)}"
-                } else {
-                    val dateFmt = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault())
-                    "last seen ${dateFmt.format(seenDate)}"
-                }
-            } else {
-                "offline"
-            }
-        }
-        UserPresence.UNKNOWN -> "last seen a long time ago"
+        else -> NetzRussianFormat.formatPresence(
+            presence = profile.presence,
+            lastSeenEpochSec = profile.lastSeenEpochSec,
+            isBot = profile.isBot,
+        )
     }
 }

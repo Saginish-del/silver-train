@@ -1,7 +1,7 @@
 package com.netzgram.core.designsystem
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -51,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -82,11 +84,12 @@ fun NetzLinkPreviewCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.98f)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onClick(preview.url) },
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceElevated.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.7f)),
     ) {
         Row(
             modifier = Modifier
@@ -185,10 +188,15 @@ fun NetzPollCard(
     }
 
     val subtitleParts = buildList {
-        add(if (poll.isAnonymous) "Anonymous" else "Public")
-        add(if (poll.isQuiz) "Quiz" else "Poll")
-        if (poll.isMultipleChoice && !poll.isQuiz) add("Multiple choice")
-        if (poll.isClosed) add("Closed")
+        val baseType = when {
+            poll.isQuiz && poll.isAnonymous -> "Анонимная викторина"
+            poll.isQuiz -> "Викторина"
+            poll.isAnonymous -> "Анонимный опрос"
+            else -> "Публичный опрос"
+        }
+        add(baseType)
+        if (poll.isMultipleChoice && !poll.isQuiz) add("Несколько ответов")
+        if (poll.isClosed) add("Закрытый опрос")
     }
     val containerBg = if (isOutgoing) {
         colors.surface.copy(alpha = 0.45f)
@@ -201,7 +209,7 @@ fun NetzPollCard(
             .widthIn(min = 220.dp, max = 310.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(containerBg)
-            .border(1.dp, colors.border.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .border(0.5.dp, colors.border.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -247,11 +255,17 @@ fun NetzPollCard(
             }
         }
 
-        if (poll.isMultipleChoice && !poll.isQuiz && !poll.isClosed && !hasVoted) {
+        AnimatedVisibility(
+            visible = poll.isMultipleChoice && !poll.isQuiz && !poll.isClosed && !hasVoted,
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
+        ) {
             Button(
                 onClick = { onVote(selectedIndices.sorted()) },
                 enabled = selectedIndices.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .netzPressScale(scale = 0.97f, enabled = selectedIndices.isNotEmpty()),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -262,26 +276,30 @@ fun NetzPollCard(
                 ),
             ) {
                 Text(
-                    text = if (selectedIndices.isEmpty()) "Select options" else "Vote (${selectedIndices.size})",
+                    text = if (selectedIndices.isEmpty()) "Выберите варианты" else "Голосовать (${selectedIndices.size})",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 )
             }
         }
 
-        if (poll.isQuiz && showResults && poll.explanation.isNotBlank()) {
+        AnimatedVisibility(
+            visible = poll.isQuiz && showResults && poll.explanation.isNotBlank(),
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.emeraldSubtle)
-                    .border(1.dp, colors.emerald.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .border(0.5.dp, colors.emerald.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
-                    contentDescription = "Explanation",
+                    contentDescription = "Пояснение",
                     tint = colors.neonMint,
                     modifier = Modifier
                         .padding(top = 1.dp)
@@ -295,28 +313,27 @@ fun NetzPollCard(
             }
         }
 
+        NetzHairlineDivider()
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val voteText = when (poll.totalVoterCount) {
-                0 -> "No votes yet"
-                1 -> "1 vote"
-                else -> "${poll.totalVoterCount} votes"
-            }
-            Text(
-                text = voteText,
+            NetzAnimatedCounter(
+                count = poll.totalVoterCount,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted,
+                formatter = { count -> NetzRussianFormat.formatVotes(count) },
             )
             if (hasVoted && !poll.isClosed && !poll.isQuiz) {
                 TextButton(
                     onClick = onRetractVote,
+                    modifier = Modifier.netzPressScale(scale = 0.95f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = "Retract Vote",
+                        text = "Отменить голос",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -351,7 +368,7 @@ private fun PollOptionRow(
     }
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = NetzMotion.SmoothFloatSpec,
         label = "pollOptionProgress",
     )
 
@@ -366,35 +383,39 @@ private fun PollOptionRow(
         label = "pollBarColor",
     )
 
-    val borderColor = when {
-        isCorrectOption -> colors.emerald.copy(alpha = 0.7f)
-        isWrongChosen -> colors.danger.copy(alpha = 0.7f)
-        isSelected || option.isChosen -> colors.emerald.copy(alpha = 0.55f)
-        else -> colors.border.copy(alpha = 0.65f)
-    }
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isCorrectOption -> colors.emerald.copy(alpha = 0.7f)
+            isWrongChosen -> colors.danger.copy(alpha = 0.7f)
+            isSelected || option.isChosen -> colors.emerald.copy(alpha = 0.55f)
+            else -> colors.border.copy(alpha = 0.65f)
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "pollBorderColor",
+    )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .netzPressScale(scale = 0.98f, enabled = enabled)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surface.copy(alpha = 0.55f))
-            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .border(0.5.dp, borderColor, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
-        if (showResults && animatedProgress > 0f) {
+        if (showResults) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .padding(1.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedProgress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(barColor),
-                )
-            }
+                    .padding(1.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        scaleX = animatedProgress.coerceIn(0f, 1f)
+                        alpha = if (animatedProgress > 0.005f) 1f else 0f
+                    }
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(barColor),
+            )
         }
 
         Row(
@@ -427,7 +448,7 @@ private fun PollOptionRow(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Correct",
+                            contentDescription = "Верно",
                             tint = Color(0xFF031A12),
                             modifier = Modifier.size(13.dp),
                         )
@@ -443,7 +464,7 @@ private fun PollOptionRow(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Incorrect",
+                            contentDescription = "Неверно",
                             tint = Color.White,
                             modifier = Modifier.size(13.dp),
                         )
@@ -459,7 +480,7 @@ private fun PollOptionRow(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Chosen",
+                            contentDescription = "Выбрано",
                             tint = Color(0xFF031A12),
                             modifier = Modifier.size(13.dp),
                         )
@@ -477,8 +498,8 @@ private fun PollOptionRow(
             )
 
             if (showResults) {
-                Text(
-                    text = "${option.votePercentage}%",
+                NetzAnimatedCounter(
+                    count = option.votePercentage,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                     ),
@@ -488,6 +509,7 @@ private fun PollOptionRow(
                         option.isChosen -> colors.emerald
                         else -> colors.textSecondary
                     },
+                    formatter = { "$it%" },
                 )
             }
         }
@@ -515,11 +537,12 @@ fun NetzContactCard(
     Surface(
         modifier = modifier
             .widthIn(min = 210.dp, max = 290.dp)
+            .netzPressScale(scale = 0.97f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceElevated.copy(alpha = 0.8f),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.75f)),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -531,7 +554,7 @@ fun NetzContactCard(
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(colors.emeraldSubtle)
-                    .border(1.dp, colors.emerald.copy(alpha = 0.45f), CircleShape),
+                    .border(0.5.dp, colors.emerald.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -546,6 +569,12 @@ fun NetzContactCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                Text(
+                    text = "Контакт",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.neonMint,
+                    maxLines = 1,
+                )
                 Text(
                     text = contact.fullName,
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -576,93 +605,103 @@ fun NetzLocationCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val title = location.title.ifBlank { "Location" }
+    val title = location.title.ifBlank { "Геопозиция" }
     val subtitle = location.address.ifBlank {
-        String.format(Locale.US, "%.5f, %.5f", location.latitude, location.longitude)
+        String.format(NetzRussianFormat.LOCALE_RU, "%.5f, %.5f", location.latitude, location.longitude)
     }
 
     Surface(
         modifier = modifier
             .widthIn(min = 210.dp, max = 290.dp)
+            .netzPressScale(scale = 0.97f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceElevated.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.8f)),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.8f)),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.emeraldSubtle)
-                    .border(1.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
+        Column {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.LocationOn,
-                    contentDescription = "Location",
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.LocationOn,
                     tint = colors.neonMint,
-                    modifier = Modifier.size(24.dp),
+                    containerColor = colors.emeraldSubtle,
+                    borderColor = colors.emerald.copy(alpha = 0.45f),
+                    size = 44.dp,
+                    iconSize = 24.dp,
+                    cornerRadius = 12.dp,
+                    contentDescription = "Геопозиция",
                 )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (location.livePeriodSec > 0) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.emerald.copy(alpha = 0.2f))
-                                .border(1.dp, colors.emerald.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (location.livePeriodSec > 0) {
+                            Row(
                                 modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.neonMint),
-                            )
-                            Text(
-                                text = "LIVE",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = colors.neonMint,
-                            )
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.emerald.copy(alpha = 0.2f))
+                                    .border(0.5.dp, colors.emerald.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.neonMint),
+                                )
+                                Text(
+                                    text = "ОНЛАЙН",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = colors.neonMint,
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            NetzHairlineDivider()
+            Text(
+                text = "Открыть на карте",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.neonMint,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 7.dp),
+            )
         }
     }
 }
@@ -678,7 +717,7 @@ fun NetzDiceCard(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceElevated.copy(alpha = 0.6f))
-            .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .border(0.5.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -692,14 +731,15 @@ fun NetzDiceCard(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = colors.emeraldSubtle,
-                border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
+                border = BorderStroke(0.5.dp, colors.emerald.copy(alpha = 0.45f)),
             ) {
-                Text(
-                    text = "Result: ${dice.value}",
+                NetzAnimatedCounter(
+                    count = dice.value,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.neonMint,
+                    formatter = { "Выпало: $it" },
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
@@ -719,13 +759,14 @@ fun NetzCallCard(
     val iconBg = if (isProblem) colors.danger.copy(alpha = 0.16f) else colors.emeraldSubtle
     val iconBorder = if (isProblem) colors.danger.copy(alpha = 0.45f) else colors.emerald.copy(alpha = 0.45f)
 
-    val callKind = if (call.isVideo) "Video Call" else "Voice Call"
-    val statusLabel = when {
-        call.isMissed -> "Missed $callKind"
-        call.isDeclined -> "Declined $callKind"
-        call.isIncoming -> "Incoming $callKind"
-        else -> "Outgoing $callKind"
+    val callKind = if (call.isVideo) "Видеозвонок" else "Звонок"
+    val statusPrefix = when {
+        call.isMissed -> "Пропущенный"
+        call.isDeclined -> "Отклонённый"
+        call.isIncoming -> "Входящий"
+        else -> "Исходящий"
     }
+    val statusLabel = "$statusPrefix ${callKind.lowercase(NetzRussianFormat.LOCALE_RU)}"
     val callIcon = when {
         call.isVideo -> Icons.Rounded.Videocam
         isProblem -> Icons.Rounded.CallMissed
@@ -736,32 +777,28 @@ fun NetzCallCard(
     Surface(
         modifier = modifier
             .widthIn(min = 200.dp, max = 280.dp)
+            .netzPressScale(scale = 0.97f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceElevated.copy(alpha = 0.8f),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.75f)),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.75f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconBg)
-                    .border(1.dp, iconBorder, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = callIcon,
-                    contentDescription = statusLabel,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = callIcon,
+                tint = iconTint,
+                containerColor = iconBg,
+                borderColor = iconBorder,
+                size = 40.dp,
+                iconSize = 20.dp,
+                cornerRadius = 12.dp,
+                contentDescription = statusLabel,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -775,14 +812,11 @@ fun NetzCallCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val detailText = if (call.durationSec > 0) {
-                    formatCallDuration(call.durationSec)
-                } else if (call.isMissed) {
-                    "Tap to call back"
-                } else if (call.isDeclined) {
-                    "Declined"
-                } else {
-                    "Tap to call"
+                val detailText = when {
+                    call.durationSec > 0 -> NetzRussianFormat.formatCallDuration(call.durationSec)
+                    call.isMissed -> "Нажмите, чтобы перезвонить"
+                    call.isDeclined -> "Отклонён"
+                    else -> "Нажмите, чтобы позвонить"
                 }
                 Text(
                     text = detailText,
@@ -793,18 +827,12 @@ fun NetzCallCard(
             }
             Icon(
                 imageVector = if (call.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
-                contentDescription = null,
+                contentDescription = callKind,
                 tint = colors.textMuted,
                 modifier = Modifier.size(18.dp),
             )
         }
     }
-}
-
-private fun formatCallDuration(durationSec: Int): String {
-    val minutes = durationSec / 60
-    val seconds = durationSec % 60
-    return String.format(Locale.US, "%d:%02d", minutes, seconds)
 }
 
 @Composable
@@ -823,6 +851,7 @@ fun NetzServicePill(
         Surface(
             modifier = if (onClick != null) {
                 Modifier
+                    .netzPressScale(scale = 0.96f)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(onClick = onClick)
             } else {
@@ -830,7 +859,7 @@ fun NetzServicePill(
             },
             shape = RoundedCornerShape(999.dp),
             color = colors.surfaceElevated.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, colors.border.copy(alpha = 0.55f)),
+            border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.55f)),
         ) {
             Text(
                 text = service.text,

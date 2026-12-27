@@ -355,46 +355,46 @@ class MessageBodyRoundTripTest {
         assertEquals("Hello world", textBody.toPlainText())
 
         val photoWithCaption = MessageBody.Photo(PhotoAttachment(file = file, caption = "View"))
-        assertEquals("Photo: View", photoWithCaption.toPreviewText())
+        assertEquals("Фото: View", photoWithCaption.toPreviewText())
         assertEquals("View", photoWithCaption.toPlainText())
         val photoNoCaption = MessageBody.Photo(PhotoAttachment(file = file))
-        assertEquals("Photo", photoNoCaption.toPreviewText())
+        assertEquals("Фото", photoNoCaption.toPreviewText())
         assertEquals("", photoNoCaption.toPlainText())
 
         val docWithCaption = MessageBody.Document(DocumentAttachment(file = file, fileName = "a.pdf", mimeType = "application/pdf", caption = "Spec"))
         assertEquals("a.pdf: Spec", docWithCaption.toPreviewText())
         assertEquals("Spec", docWithCaption.toPlainText())
         val docNoCaption = MessageBody.Document(DocumentAttachment(file = file, fileName = "a.pdf", mimeType = "application/pdf"))
-        assertEquals("File: a.pdf", docNoCaption.toPreviewText())
+        assertEquals("Файл: a.pdf", docNoCaption.toPreviewText())
         assertEquals("a.pdf", docNoCaption.toPlainText())
 
         val videoWithCaption = MessageBody.Video(file = file, caption = "Trailer")
-        assertEquals("Video: Trailer", videoWithCaption.toPreviewText())
+        assertEquals("Видео: Trailer", videoWithCaption.toPreviewText())
         assertEquals("Trailer", videoWithCaption.toPlainText())
         val videoNoCaption = MessageBody.Video(file = file)
-        assertEquals("Video", videoNoCaption.toPreviewText())
+        assertEquals("Видео", videoNoCaption.toPreviewText())
         assertEquals("", videoNoCaption.toPlainText())
 
         val videoNote = MessageBody.VideoNote(file = file)
-        assertEquals("Video message", videoNote.toPreviewText())
-        assertEquals("Video message", videoNote.toPlainText())
+        assertEquals("Видеосообщение", videoNote.toPreviewText())
+        assertEquals("Видеосообщение", videoNote.toPlainText())
 
         val voiceWithCaption = MessageBody.Voice(file = file, caption = "Memo")
-        assertEquals("Voice: Memo", voiceWithCaption.toPreviewText())
+        assertEquals("Голосовое: Memo", voiceWithCaption.toPreviewText())
         assertEquals("Memo", voiceWithCaption.toPlainText())
         val voiceNoCaption = MessageBody.Voice(file = file)
-        assertEquals("Voice message", voiceNoCaption.toPreviewText())
+        assertEquals("Голосовое сообщение", voiceNoCaption.toPreviewText())
         assertEquals("", voiceNoCaption.toPlainText())
 
         val audio = MessageBody.Audio(file = file, title = "Track", performer = "Artist")
-        assertEquals("Artist - Track", audio.toPreviewText())
-        assertEquals("Artist - Track", audio.toPlainText())
-        assertEquals("Audio", MessageBody.Audio(file = file).toPreviewText())
+        assertEquals("Artist — Track", audio.toPreviewText())
+        assertEquals("Artist — Track", audio.toPlainText())
+        assertEquals("Аудио", MessageBody.Audio(file = file).toPreviewText())
 
         val stickerWithEmoji = MessageBody.Sticker(file = file, emoji = "😎")
-        assertEquals("😎 Sticker", stickerWithEmoji.toPreviewText())
-        assertEquals("😎 Sticker", stickerWithEmoji.toPlainText())
-        assertEquals("Sticker", MessageBody.Sticker(file = file).toPreviewText())
+        assertEquals("😎 Стикер", stickerWithEmoji.toPreviewText())
+        assertEquals("😎 Стикер", stickerWithEmoji.toPlainText())
+        assertEquals("Стикер", MessageBody.Sticker(file = file).toPreviewText())
 
         val animWithCaption = MessageBody.Animation(file = file, caption = "Loop")
         assertEquals("GIF: Loop", animWithCaption.toPreviewText())
@@ -415,7 +415,7 @@ class MessageBodyRoundTripTest {
         assertEquals("📍 HQ", titledLocation.toPreviewText())
         assertEquals("HQ, Main St", titledLocation.toPlainText())
         val coordsLocation = MessageBody.Location(latitude = 1.5, longitude = 2.5)
-        assertEquals("📍 Location", coordsLocation.toPreviewText())
+        assertEquals("📍 Геопозиция", coordsLocation.toPreviewText())
         assertEquals("1.5, 2.5", coordsLocation.toPlainText())
 
         val diceRolled = MessageBody.Dice(emoji = "🎲", value = 5)
@@ -424,10 +424,10 @@ class MessageBodyRoundTripTest {
         val diceUnrolled = MessageBody.Dice(emoji = "🎯", value = 0)
         assertEquals("🎯", diceUnrolled.toPreviewText())
 
-        assertEquals("Missed Video call", MessageBody.Call(isVideo = true, isMissed = true).toPreviewText())
-        assertEquals("Declined Voice call", MessageBody.Call(isVideo = false, isDeclined = true).toPreviewText())
-        assertEquals("Video call (30s)", MessageBody.Call(isVideo = true, durationSec = 30).toPreviewText())
-        assertEquals("Voice call", MessageBody.Call(isVideo = false).toPreviewText())
+        assertEquals("Пропущенный видеозвонок", MessageBody.Call(isVideo = true, isMissed = true).toPreviewText())
+        assertEquals("Отклонённый звонок", MessageBody.Call(isVideo = false, isDeclined = true).toPreviewText())
+        assertEquals("Видеозвонок (30 с)", MessageBody.Call(isVideo = true, durationSec = 30).toPreviewText())
+        assertEquals("Звонок", MessageBody.Call(isVideo = false).toPreviewText())
 
         val service = MessageBody.Service(text = "Group created")
         assertEquals("Group created", service.toPreviewText())
@@ -440,22 +440,22 @@ class MessageBodyRoundTripTest {
 
     @Test
     fun netzSettingsModels_newEnumEntriesExistWithExpectedMetadata() {
-        assertEquals("Electric Cyan", EmeraldAccent.CYAN.displayName)
+        assertEquals("Электрик", EmeraldAccent.CYAN.displayName)
         assertEquals(0xFF06B6D4L, EmeraldAccent.CYAN.primaryHex)
         assertEquals(0xFF22D3EEL, EmeraldAccent.CYAN.glowHex)
 
-        assertEquals("Neon Violet", EmeraldAccent.VIOLET.displayName)
+        assertEquals("Фиолет", EmeraldAccent.VIOLET.displayName)
         assertEquals(0xFF8B5CF6L, EmeraldAccent.VIOLET.primaryHex)
         assertEquals(0xFFA78BFAL, EmeraldAccent.VIOLET.glowHex)
 
-        assertEquals("Warm Amber", EmeraldAccent.AMBER.displayName)
+        assertEquals("Янтарь", EmeraldAccent.AMBER.displayName)
         assertEquals(0xFFF59E0BL, EmeraldAccent.AMBER.primaryHex)
         assertEquals(0xFFFBBF24L, EmeraldAccent.AMBER.glowHex)
 
-        assertEquals("Crimson Red", EmeraldAccent.CRIMSON.displayName)
+        assertEquals("Рубин", EmeraldAccent.CRIMSON.displayName)
         assertEquals(0xFFEF4444L, EmeraldAccent.CRIMSON.primaryHex)
         assertEquals(0xFFF87171L, EmeraldAccent.CRIMSON.glowHex)
 
-        assertEquals("Translate", DoubleTapAction.TRANSLATE.displayName)
+        assertEquals("Перевести", DoubleTapAction.TRANSLATE.displayName)
     }
 }

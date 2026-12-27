@@ -185,7 +185,9 @@ fun NetzPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
-        modifier = modifier.height(50.dp),
+        modifier = modifier
+            .netzPressScale(scale = 0.96f, haptic = true, enabled = enabled && !isLoading)
+            .height(50.dp),
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.emerald,
@@ -231,7 +233,9 @@ fun NetzOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(50.dp),
+        modifier = modifier
+            .netzPressScale(scale = 0.96f, haptic = true, enabled = enabled)
+            .height(50.dp),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, if (enabled) colors.emerald.copy(alpha = 0.6f) else colors.border),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -430,28 +434,23 @@ fun NetzUnreadBadge(
     val colors = NetzTheme.colors
     val bgColor = if (isMuted) colors.surfaceHighlight else colors.emerald
     val textColor = if (isMuted) colors.textSecondary else Color(0xFF031A12)
-    val label = when {
-        count > 999 -> "999+"
-        count > 0 -> count.toString()
-        else -> ""
-    }
 
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(bgColor)
-            .padding(horizontal = if (label.isEmpty()) 0.dp else 7.dp, vertical = 2.dp),
+            .padding(horizontal = if (count <= 0) 0.dp else 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (label.isNotEmpty()) {
-            Text(
-                text = label,
+        if (count > 0) {
+            NetzAnimatedCounter(
+                count = count,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    color = textColor,
                 ),
-                maxLines = 1,
+                color = textColor,
+                maxDisplay = 999,
             )
         }
     }
@@ -465,16 +464,16 @@ fun NetzConnectionBanner(
     val colors = NetzTheme.colors
     AnimatedVisibility(
         visible = status != ConnectionStatus.READY,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = NetzMotion.panelEnter(),
+        exit = NetzMotion.panelExit(),
         modifier = modifier,
     ) {
         val (label, icon, tint) = when (status) {
-            ConnectionStatus.WAITING_FOR_NETWORK -> Triple("Waiting for network…", Icons.Rounded.WifiOff, colors.warning)
-            ConnectionStatus.CONNECTING_TO_PROXY -> Triple("Connecting to proxy…", Icons.Rounded.Sync, colors.emerald)
-            ConnectionStatus.CONNECTING -> Triple("Connecting to Netzgram…", Icons.Rounded.Sync, colors.emerald)
-            ConnectionStatus.UPDATING -> Triple("Updating messages…", Icons.Rounded.Sync, colors.neonMint)
-            ConnectionStatus.READY -> Triple("Connected", Icons.Rounded.Sync, colors.emerald)
+            ConnectionStatus.WAITING_FOR_NETWORK -> Triple("Ожидание сети…", Icons.Rounded.WifiOff, colors.warning)
+            ConnectionStatus.CONNECTING_TO_PROXY -> Triple("Подключение к прокси…", Icons.Rounded.Sync, colors.emerald)
+            ConnectionStatus.CONNECTING -> Triple("Подключение…", Icons.Rounded.Sync, colors.emerald)
+            ConnectionStatus.UPDATING -> Triple("Обновление…", Icons.Rounded.Sync, colors.neonMint)
+            ConnectionStatus.READY -> Triple("Подключено", Icons.Rounded.Sync, colors.emerald)
         }
 
         Surface(
@@ -596,7 +595,10 @@ fun NetzErrorBanner(
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.netzPressScale(scale = 0.94f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
@@ -604,14 +606,19 @@ fun NetzErrorBanner(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Retry", color = colors.danger)
+                    Text(text = "Повторить", color = colors.danger)
                 }
             }
             if (onDismiss != null) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .netzPressScale(scale = 0.92f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Dismiss",
+                        contentDescription = "Закрыть",
                         tint = colors.textSecondary,
                         modifier = Modifier.size(16.dp),
                     )
@@ -633,7 +640,7 @@ fun NetzSectionCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.85f)),
     ) {
         Column(
             modifier = Modifier

@@ -4,10 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,7 +47,6 @@ import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,8 +84,13 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AnimationItem
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaRepository
@@ -176,17 +186,21 @@ fun StickerMessageContent(
     }
 
     val clickModifier = if (onOpenStickerPack != null && sticker.setId != 0L) {
-        Modifier.combinedClickable(
-            onClick = { onOpenStickerPack(sticker.setId) },
-            onLongClick = onLongPress,
-            onDoubleClick = onDoubleTap,
-        )
+        Modifier
+            .netzPressScale(scale = 0.95f)
+            .combinedClickable(
+                onClick = { onOpenStickerPack(sticker.setId) },
+                onLongClick = onLongPress,
+                onDoubleClick = onDoubleTap,
+            )
     } else if (onLongPress != null || onDoubleTap != null) {
-        Modifier.combinedClickable(
-            onClick = {},
-            onLongClick = onLongPress,
-            onDoubleClick = onDoubleTap,
-        )
+        Modifier
+            .netzPressScale(scale = 0.95f)
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongPress,
+                onDoubleClick = onDoubleTap,
+            )
     } else {
         Modifier
     }
@@ -212,7 +226,7 @@ fun StickerMessageContent(
                     mainRequest != null -> {
                         AsyncImage(
                             model = mainRequest,
-                            contentDescription = sticker.emoji.ifBlank { "Sticker" },
+                            contentDescription = sticker.emoji.ifBlank { "Стикер" },
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -220,7 +234,7 @@ fun StickerMessageContent(
                     thumbRequest != null -> {
                         AsyncImage(
                             model = thumbRequest,
-                            contentDescription = sticker.emoji.ifBlank { "Sticker preview" },
+                            contentDescription = sticker.emoji.ifBlank { "Предпросмотр стикера" },
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -284,7 +298,7 @@ fun StickerMessageContent(
                     if (thumbRequest != null) {
                         AsyncImage(
                             model = thumbRequest,
-                            contentDescription = sticker.emoji.ifBlank { "Video sticker" },
+                            contentDescription = sticker.emoji.ifBlank { "Видеостикер" },
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -299,12 +313,12 @@ fun StickerMessageContent(
             }
 
             StickerFormat.TGS, StickerFormat.UNKNOWN -> {
-                val badgeLabel = if (sticker.format == StickerFormat.TGS) "TGS" else "STICKER"
+                val badgeLabel = if (sticker.format == StickerFormat.TGS) "TGS" else "СТИКЕР"
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (thumbRequest != null) {
                         AsyncImage(
                             model = thumbRequest,
-                            contentDescription = sticker.emoji.ifBlank { "Animated sticker" },
+                            contentDescription = sticker.emoji.ifBlank { "Анимированный стикер" },
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -347,6 +361,14 @@ private fun StickerFallbackEmoji(
 ) {
     val colors = NetzTheme.colors
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (isLoading) {
+            NetzShimmerBox(
+                modifier = Modifier
+                    .fillMaxSize(0.84f)
+                    .clip(RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
+            )
+        }
         Text(
             text = emoji.ifBlank { "✨" },
             fontSize = 68.sp,
@@ -472,6 +494,7 @@ fun AnimationMessageContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
+                .netzPressScale(scale = 0.96f)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenGallery),
         ) {
@@ -532,16 +555,15 @@ fun AnimationMessageContent(
                         miniBitmap != null -> {
                             Image(
                                 bitmap = miniBitmap,
-                                contentDescription = animation.caption.ifBlank { "GIF preview" },
+                                contentDescription = animation.caption.ifBlank { "Предпросмотр GIF" },
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
                         else -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.obsidianBg),
+                            NetzShimmerBox(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(14.dp),
                             )
                         }
                     }
@@ -606,9 +628,9 @@ fun AnimationMessageContent(
 }
 
 private enum class DrawerTab(val label: String) {
-    STICKERS("Stickers"),
-    GIFS("GIFs"),
-    EMOJI("Emoji"),
+    STICKERS("Стикеры"),
+    GIFS("GIF"),
+    EMOJI("Эмодзи"),
 }
 
 @Composable
@@ -655,6 +677,7 @@ fun StickerGifEmojiDrawer(
                             color = if (selected) colors.emeraldSubtle else Color.Transparent,
                             border = if (selected) BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f)) else null,
                             modifier = Modifier
+                                .netzPressScale(scale = 0.94f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { activeTab = tab },
                         ) {
@@ -679,20 +702,36 @@ fun StickerGifEmojiDrawer(
                     }
                 }
 
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .netzPressScale(scale = 0.90f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close panel",
+                        contentDescription = "Закрыть панель",
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            HorizontalDivider(color = colors.border, thickness = 0.5.dp)
+            NetzHairlineDivider()
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (activeTab) {
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    (scaleIn(initialScale = 0.96f, animationSpec = NetzMotion.SmoothFloatSpec) +
+                        fadeIn(animationSpec = tween(160))) togetherWith
+                        fadeOut(animationSpec = tween(120))
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                label = "drawer_tab_content",
+            ) { tab ->
+                when (tab) {
                     DrawerTab.STICKERS -> StickersTabContent(
                         messageRepository = messageRepository,
                         mediaRepository = mediaRepository,
@@ -721,7 +760,7 @@ private fun StickersTabContent(
     val colors = NetzTheme.colors
     var searchQuery by remember { mutableStateOf("") }
     var packs by remember { mutableStateOf<List<StickerPackInfo>>(emptyList()) }
-    var selectedPackId by remember { mutableStateOf<Long?>(null) } // null = Recent
+    var selectedPackId by remember { mutableStateOf<Long?>(null) } // null = Недавние
     var stickers by remember { mutableStateOf<List<StickerItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
@@ -783,7 +822,7 @@ private fun StickersTabContent(
                 Box(modifier = Modifier.weight(1f)) {
                     if (searchQuery.isEmpty()) {
                         Text(
-                            text = "Search stickers by emoji or keyword…",
+                            text = "Поиск стикеров по эмодзи или слову…",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                         )
@@ -800,10 +839,11 @@ private fun StickersTabContent(
                 if (searchQuery.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = "Очистить поиск",
                         tint = colors.textMuted,
                         modifier = Modifier
                             .size(16.dp)
+                            .netzPressScale(scale = 0.90f)
                             .clickable { searchQuery = "" },
                     )
                 }
@@ -826,6 +866,7 @@ private fun StickersTabContent(
                             if (selected) colors.emerald else colors.border,
                         ),
                         modifier = Modifier
+                            .netzPressScale(scale = 0.94f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedPackId = null },
                     ) {
@@ -836,12 +877,12 @@ private fun StickersTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.History,
-                                contentDescription = "Recent stickers",
+                                contentDescription = "Недавние стикеры",
                                 tint = if (selected) colors.neonMint else colors.textSecondary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "Recent",
+                                text = "Недавние",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) colors.textPrimary else colors.textSecondary,
                             )
@@ -859,17 +900,18 @@ private fun StickersTabContent(
                             if (selected) colors.emerald else colors.border,
                         ),
                         modifier = Modifier
+                            .netzPressScale(scale = 0.94f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedPackId = pack.id },
                     ) {
                         Text(
-                            text = pack.title.ifBlank { pack.name },
+                            text = pack.title.ifBlank { pack.name.ifBlank { "Набор стикеров" } },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (selected) colors.textPrimary else colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .widthIn(max = 110.dp)
+                                .widthIn(max = 120.dp)
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -879,33 +921,55 @@ private fun StickersTabContent(
 
         when {
             isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.emerald, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    userScrollEnabled = false,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(12) {
+                        NetzShimmerBox(
+                            modifier = Modifier.aspectRatio(1f),
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                    }
                 }
             }
             stickers.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (searchQuery.isNotBlank()) "No stickers found" else "No stickers available",
+                        text = if (searchQuery.isNotBlank()) "Стикеры не найдены" else "Нет доступных стикеров",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
                     )
                 }
             }
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(stickers, key = { "${it.setId}_${it.file.fileId}" }) { item ->
-                        StickerGridCell(
-                            item = item,
-                            mediaRepository = mediaRepository,
-                            onClick = { onSendSticker(item) },
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (searchQuery.isNotBlank() || selectedPackId != null) {
+                        Text(
+                            text = NetzRussianFormat.formatStickers(stickers.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
                         )
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(stickers, key = { "${it.setId}_${it.file.fileId}" }) { item ->
+                            StickerGridCell(
+                                item = item,
+                                mediaRepository = mediaRepository,
+                                onClick = { onSendSticker(item) },
+                            )
+                        }
                     }
                 }
             }
@@ -953,25 +1017,35 @@ private fun StickerGridCell(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
+            .netzPressScale(scale = 0.90f)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceElevated.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
             .padding(6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = item.emoji.ifBlank { "Sticker" },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Text(
-                text = item.emoji.ifBlank { "✨" },
-                fontSize = 30.sp,
-                textAlign = TextAlign.Center,
-            )
+        when {
+            request != null -> {
+                AsyncImage(
+                    model = request,
+                    contentDescription = item.emoji.ifBlank { "Стикер" },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            fileState.isDownloading -> {
+                NetzShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(8.dp),
+                )
+            }
+            else -> {
+                Text(
+                    text = item.emoji.ifBlank { "✨" },
+                    fontSize = 30.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -997,14 +1071,26 @@ private fun GifsTabContent(
 
     when {
         isLoading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = colors.emerald, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                userScrollEnabled = false,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(9) {
+                    NetzShimmerBox(
+                        modifier = Modifier.aspectRatio(1.25f),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
             }
         }
         animations.isEmpty() -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "No saved GIFs",
+                    text = "Нет сохранённых GIF",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
                 )
@@ -1068,26 +1154,36 @@ private fun GifGridCell(
     Box(
         modifier = Modifier
             .aspectRatio(1.25f)
+            .netzPressScale(scale = 0.94f)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceElevated)
             .border(0.5.dp, colors.border, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = "GIF",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Gif,
-                contentDescription = null,
-                tint = colors.textMuted,
-                modifier = Modifier.size(28.dp),
-            )
+        when {
+            request != null -> {
+                AsyncImage(
+                    model = request,
+                    contentDescription = "GIF",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            fileState.isDownloading -> {
+                NetzShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(10.dp),
+                )
+            }
+            else -> {
+                Icon(
+                    imageVector = Icons.Rounded.Gif,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
 
         Surface(
@@ -1116,7 +1212,7 @@ private data class EmojiCategory(
 
 private val POPULAR_EMOJI_CATEGORIES = listOf(
     EmojiCategory(
-        title = "Smileys",
+        title = "Смайлы",
         emojis = listOf(
             "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "😉", "😊", "😇", "🥰", "😍",
             "🤩", "😘", "😗", "😚", "😙", "🥲", "😋", "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭",
@@ -1126,7 +1222,7 @@ private val POPULAR_EMOJI_CATEGORIES = listOf(
         ),
     ),
     EmojiCategory(
-        title = "Gestures & Hearts",
+        title = "Жесты и сердца",
         emojis = listOf(
             "👍", "👎", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇",
             "☝️", "👋", "🤚", "🖐️", "✋", "🖖", "👏", "🙌", "🫶", "👐", "🤲", "🤝", "🙏", "💪",
@@ -1135,7 +1231,7 @@ private val POPULAR_EMOJI_CATEGORIES = listOf(
         ),
     ),
     EmojiCategory(
-        title = "Objects & Nature",
+        title = "Предметы и природа",
         emojis = listOf(
             "🚀", "💎", "🎯", "🏆", "🎮", "🎧", "🎵", "🎸", "📷", "💻", "📱", "🔒", "🔑", "🛡️",
             "☕", "🍕", "🍔", "🍟", "🍣", "🍩", "🎂", "🍺", "🍷", "🌍", "🌙", "☀️", "🌈", "🍀",
@@ -1164,6 +1260,7 @@ private fun EmojiTabContent(
                     color = if (selected) colors.emeraldSubtle else colors.surfaceElevated,
                     border = BorderStroke(0.75.dp, if (selected) colors.emerald else colors.border),
                     modifier = Modifier
+                        .netzPressScale(scale = 0.94f)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { selectedCategoryIndex = index },
                 ) {
@@ -1188,6 +1285,7 @@ private fun EmojiTabContent(
                 Box(
                     modifier = Modifier
                         .aspectRatio(1f)
+                        .netzPressScale(scale = 0.86f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onInsertEmoji(emoji) },
                     contentAlignment = Alignment.Center,

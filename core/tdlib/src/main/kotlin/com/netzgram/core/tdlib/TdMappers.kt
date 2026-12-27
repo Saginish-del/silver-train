@@ -488,45 +488,45 @@ object TdMappers {
             isIncoming = false,
         )
         is TdApi.MessageChatAddMembers -> MessageBody.Service(
-            text = "Members joined",
+            text = "Новые участники присоединились",
             kind = "join",
         )
         is TdApi.MessageChatDeleteMember -> MessageBody.Service(
-            text = "Member left",
+            text = "Участник покинул чат",
             kind = "leave",
         )
         is TdApi.MessageChatChangeTitle -> MessageBody.Service(
-            text = "Title changed to \"$title\"",
+            text = "Название изменено на «$title»",
             kind = "title",
         )
         is TdApi.MessageChatChangePhoto -> MessageBody.Service(
-            text = "Chat photo updated",
+            text = "Фото чата обновлено",
             kind = "photo",
         )
         is TdApi.MessagePinMessage -> MessageBody.Service(
-            text = "Pinned a message",
+            text = "Сообщение закреплено",
             kind = "pin",
             targetMessageId = messageId,
         )
         is TdApi.MessageScreenshotTaken -> MessageBody.Service(
-            text = "Screenshot taken",
+            text = "Сделан скриншот",
             kind = "screenshot",
         )
         is TdApi.MessageChatJoinByLink -> MessageBody.Service(
-            text = "Joined via invite link",
+            text = "Вступил(а) по ссылке-приглашению",
             kind = "join",
         )
         is TdApi.MessageChatJoinByRequest -> MessageBody.Service(
-            text = "Join request approved",
+            text = "Заявка на вступление одобрена",
             kind = "join",
         )
         is TdApi.MessageChatSetMessageAutoDeleteTime -> MessageBody.Service(
-            text = "Auto-delete timer updated",
+            text = "Таймер автоудаления обновлён",
             kind = "autodelete",
         )
-        is TdApi.MessageUnsupported -> MessageBody.Unsupported("Unsupported message")
-        null -> MessageBody.Unsupported("Message")
-        else -> MessageBody.Unsupported(this::class.java.simpleName.removePrefix("Message").ifBlank { "Message" })
+        is TdApi.MessageUnsupported -> MessageBody.Unsupported("Неподдерживаемое сообщение")
+        null -> MessageBody.Unsupported("Сообщение")
+        else -> MessageBody.Unsupported(this::class.java.simpleName.removePrefix("Message").ifBlank { "Сообщение" })
     }
 
     fun TdApi.Message.toDomain(
@@ -573,17 +573,17 @@ object TdMappers {
     }
 
     fun TdApi.ChatAction?.toTypingText(): String? = when (this) {
-        is TdApi.ChatActionTyping -> "typing..."
-        is TdApi.ChatActionRecordingVideo -> "recording video..."
-        is TdApi.ChatActionUploadingVideo -> "sending video..."
-        is TdApi.ChatActionRecordingVoiceNote -> "recording voice..."
-        is TdApi.ChatActionUploadingVoiceNote -> "sending voice..."
-        is TdApi.ChatActionUploadingPhoto -> "sending photo..."
-        is TdApi.ChatActionUploadingDocument -> "sending file..."
-        is TdApi.ChatActionChoosingSticker -> "choosing sticker..."
-        is TdApi.ChatActionChoosingLocation -> "sharing location..."
+        is TdApi.ChatActionTyping -> "печатает..."
+        is TdApi.ChatActionRecordingVideo -> "записывает видео..."
+        is TdApi.ChatActionUploadingVideo -> "отправляет видео..."
+        is TdApi.ChatActionRecordingVoiceNote -> "записывает голосовое..."
+        is TdApi.ChatActionUploadingVoiceNote -> "отправляет голосовое..."
+        is TdApi.ChatActionUploadingPhoto -> "отправляет фото..."
+        is TdApi.ChatActionUploadingDocument -> "отправляет файл..."
+        is TdApi.ChatActionChoosingSticker -> "выбирает стикер..."
+        is TdApi.ChatActionChoosingLocation -> "выбирает геопозицию..."
         is TdApi.ChatActionCancel -> null
         null -> null
-        else -> "typing..."
+        else -> "печатает..."
     }
 }

@@ -9,6 +9,12 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
@@ -50,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,7 +84,11 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.ChatMediaItem
 import com.netzgram.core.model.GalleryMediaKind
@@ -86,8 +99,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -108,10 +119,17 @@ fun MediaGalleryViewer(
         pageCount = { items.size },
     )
     var isSaving by remember { mutableStateOf(false) }
+    var showOverlay by remember { mutableStateOf(true) }
 
     val currentItem = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     val currentFileState by mediaRepository.observeFile(currentItem.file.fileId)
         .collectAsState(initial = currentItem.file)
+
+    LaunchedEffect(pagerState.currentPage) {
+        if (currentItem.kind != GalleryMediaKind.PHOTO) {
+            showOverlay = true
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -135,130 +153,162 @@ fun MediaGalleryViewer(
                     item = item,
                     isActive = isActive,
                     mediaRepository = mediaRepository,
+                    onPhotoTap = { showOverlay = !showOverlay },
                 )
             }
 
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent),
-                        ),
-                    )
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            AnimatedVisibility(
+                visible = showOverlay,
+                enter = fadeIn(tween(180)) + slideInVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    initialOffsetY = { -it / 2 },
+                ),
+                exit = fadeOut(tween(140)) + slideOutVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    targetOffsetY = { -it / 2 },
+                ),
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${items.size}",
-                        fontFamily = NetzMonoFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                    )
-                    val meta = buildString {
-                        if (currentItem.senderName.isNotBlank()) {
-                            append(currentItem.senderName)
-                        }
-                        if (currentItem.dateEpochSec > 0) {
-                            if (isNotEmpty()) append(" • ")
-                            append(formatGalleryDate(currentItem.dateEpochSec))
-                        }
-                    }
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.75f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent),
+                            ),
                         )
-                    }
-                }
-
-                IconButton(
-                    enabled = !isSaving && currentFileState.hasUsableLocalFile,
-                    onClick = {
-                        val localPath = currentFileState.localPath ?: return@IconButton
-                        isSaving = true
-                        scope.launch {
-                            val result = saveMediaToDevice(
-                                context = context,
-                                localPath = localPath,
-                                kind = currentItem.kind,
-                            )
-                            isSaving = false
-                            val message = when (result) {
-                                is AppResult.Success -> "Saved to gallery"
-                                is AppResult.Error -> result.message
-                            }
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            color = colors.neonMint,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.netzPressScale(),
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Save",
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Назад",
+                            tint = Color.White,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} из ${items.size}",
+                            fontFamily = NetzMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                        val meta = buildString {
+                            if (currentItem.senderName.isNotBlank()) {
+                                append(currentItem.senderName)
+                            }
+                            if (currentItem.dateEpochSec > 0) {
+                                if (isNotEmpty()) append(" • ")
+                                append(NetzRussianFormat.formatDateTime(currentItem.dateEpochSec))
+                            }
+                            if (currentFileState.totalSize > 0L) {
+                                if (isNotEmpty()) append(" • ")
+                                append(NetzRussianFormat.formatBytes(currentFileState.totalSize))
+                            }
+                        }
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        enabled = !isSaving && currentFileState.hasUsableLocalFile,
+                        modifier = Modifier.netzPressScale(
+                            enabled = !isSaving && currentFileState.hasUsableLocalFile,
+                        ),
+                        onClick = {
+                            val localPath = currentFileState.localPath ?: return@IconButton
+                            isSaving = true
+                            scope.launch {
+                                val result = saveMediaToDevice(
+                                    context = context,
+                                    localPath = localPath,
+                                    kind = currentItem.kind,
+                                )
+                                isSaving = false
+                                val message = when (result) {
+                                    is AppResult.Success -> "Сохранено в галерею"
+                                    is AppResult.Error -> result.message
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                color = colors.neonMint,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = "Сохранить",
+                                tint = if (currentFileState.hasUsableLocalFile) {
+                                    Color.White
+                                } else {
+                                    Color.White.copy(alpha = 0.4f)
+                                },
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        enabled = currentFileState.hasUsableLocalFile,
+                        modifier = Modifier.netzPressScale(enabled = currentFileState.hasUsableLocalFile),
+                        onClick = {
+                            val localPath = currentFileState.localPath ?: return@IconButton
+                            val mimeType = resolveGalleryMimeType(localPath, currentItem.kind)
+                            val result = MediaFileHelper.shareFile(context, localPath, mimeType)
+                            if (result is AppResult.Error) {
+                                Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Поделиться",
                             tint = if (currentFileState.hasUsableLocalFile) {
-                                Color.White
+                                colors.neonMint
                             } else {
                                 Color.White.copy(alpha = 0.4f)
                             },
                         )
                     }
                 }
-
-                IconButton(
-                    enabled = currentFileState.hasUsableLocalFile,
-                    onClick = {
-                        val localPath = currentFileState.localPath ?: return@IconButton
-                        val mimeType = resolveGalleryMimeType(localPath, currentItem.kind)
-                        val result = MediaFileHelper.shareFile(context, localPath, mimeType)
-                        if (result is AppResult.Error) {
-                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Share",
-                        tint = if (currentFileState.hasUsableLocalFile) {
-                            colors.neonMint
-                        } else {
-                            Color.White.copy(alpha = 0.4f)
-                        },
-                    )
-                }
             }
 
-            // Bottom caption bar
-            if (currentItem.caption.isNotBlank()) {
+            AnimatedVisibility(
+                visible = showOverlay && currentItem.caption.isNotBlank(),
+                enter = fadeIn(tween(180)) + slideInVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    initialOffsetY = { it / 2 },
+                ),
+                exit = fadeOut(tween(140)) + slideOutVertically(
+                    animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                    targetOffsetY = { it / 2 },
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)),
@@ -285,6 +335,7 @@ private fun GalleryPageContent(
     item: ChatMediaItem,
     isActive: Boolean,
     mediaRepository: MediaRepository,
+    onPhotoTap: () -> Unit,
 ) {
     val colors = NetzTheme.colors
     val fileState by mediaRepository.observeFile(item.file.fileId)
@@ -308,36 +359,65 @@ private fun GalleryPageContent(
         contentAlignment = Alignment.Center,
     ) {
         if (localFile == null) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .aspectRatio(4f / 3f)
+                    .clip(RoundedCornerShape(20.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                if (fileState.totalSize > 0L && fileState.isDownloading) {
-                    CircularProgressIndicator(
-                        progress = { fileState.progress },
-                        color = colors.emerald,
-                        trackColor = Color.White.copy(alpha = 0.2f),
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(48.dp),
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        color = colors.emerald,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(48.dp),
+                NetzShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(20.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) {
+                    if (fileState.totalSize > 0L && fileState.isDownloading) {
+                        CircularProgressIndicator(
+                            progress = { fileState.progress },
+                            color = colors.emerald,
+                            trackColor = Color.White.copy(alpha = 0.2f),
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = colors.emerald,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                    val statusText = when {
+                        fileState.isDownloading && fileState.totalSize > 0L -> {
+                            val loadedBytes = (fileState.totalSize * fileState.progress)
+                                .toLong()
+                                .coerceIn(0L, fileState.totalSize)
+                            "Загрузка: ${NetzRussianFormat.formatBytes(loadedBytes)} из ${NetzRussianFormat.formatBytes(fileState.totalSize)}"
+                        }
+                        fileState.isDownloading -> "Загрузка медиа…"
+                        else -> "Подготовка медиа…"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
                     )
                 }
-                Text(
-                    text = if (fileState.isDownloading) "Loading media…" else "Preparing media…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                )
             }
         } else {
             when (item.kind) {
                 GalleryMediaKind.PHOTO -> ZoomableGalleryPhoto(
                     file = localFile,
-                    contentDescription = item.caption.ifBlank { "Photo" },
+                    contentDescription = item.caption.ifBlank { "Фотография" },
+                    onTap = onPhotoTap,
                 )
                 GalleryMediaKind.VIDEO -> GalleryVideoPlayer(
                     file = localFile,
@@ -358,6 +438,7 @@ private fun GalleryPageContent(
 private fun ZoomableGalleryPhoto(
     file: File,
     contentDescription: String,
+    onTap: () -> Unit,
 ) {
     val context = LocalContext.current
     var scale by remember(file.absolutePath) { mutableFloatStateOf(1f) }
@@ -387,6 +468,7 @@ private fun ZoomableGalleryPhoto(
             .onSizeChanged { containerSize = it }
             .pointerInput(file.absolutePath) {
                 detectTapGestures(
+                    onTap = { onTap() },
                     onDoubleTap = {
                         if (scale > 1.05f) {
                             scale = 1f
@@ -497,7 +579,7 @@ private suspend fun saveMediaToDevice(
 ): AppResult<Unit> = withContext(Dispatchers.IO) {
     val sourceFile = File(localPath)
     if (!sourceFile.exists() || !sourceFile.canRead()) {
-        return@withContext AppResult.Error(message = "File is missing or cannot be read")
+        return@withContext AppResult.Error(message = "Файл отсутствует или недоступен для чтения")
     }
 
     val mimeType = resolveGalleryMimeType(localPath, kind)
@@ -535,11 +617,11 @@ private suspend fun saveMediaToDevice(
             }
 
             val targetUri = resolver.insert(collectionUri, values)
-                ?: return@withContext AppResult.Error(message = "Unable to create gallery entry")
+                ?: return@withContext AppResult.Error(message = "Не удалось создать запись в галерее")
 
             try {
                 val outStream = resolver.openOutputStream(targetUri)
-                    ?: throw IllegalStateException("Failed to open output stream")
+                    ?: throw IllegalStateException("Не удалось открыть поток для записи")
                 outStream.use { output ->
                     FileInputStream(sourceFile).use { input ->
                         input.copyTo(output)
@@ -577,7 +659,7 @@ private suspend fun saveMediaToDevice(
         }
     } catch (t: Throwable) {
         AppResult.Error(
-            message = t.message?.takeIf { it.isNotBlank() } ?: "Failed to save media",
+            message = t.message?.takeIf { it.isNotBlank() } ?: "Не удалось сохранить медиафайл",
             cause = t,
         )
     }
@@ -592,10 +674,4 @@ private fun resolveGalleryMimeType(localPath: String, kind: GalleryMediaKind): S
         GalleryMediaKind.PHOTO -> "image/jpeg"
         GalleryMediaKind.VIDEO, GalleryMediaKind.ANIMATION -> "video/mp4"
     }
-}
-
-private fun formatGalleryDate(epochSec: Int): String {
-    val millis = epochSec.toLong() * 1000L
-    val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
-    return formatter.format(Date(millis))
 }

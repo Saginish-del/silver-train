@@ -1,11 +1,20 @@
 package com.netzgram.feature.media
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,17 +56,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.netzgram.core.designsystem.NetzAudioEqualizer
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageBody
@@ -98,7 +111,7 @@ fun VoiceMessageContent(
             AudioPlaybackMetadataStore.updateWithSource(
                 meta = AudioTrackMeta(
                     messageId = messageId,
-                    title = "Voice message",
+                    title = "Голосовое сообщение",
                     subtitle = "",
                     isMusic = false,
                     chatId = chatId,
@@ -125,7 +138,12 @@ fun VoiceMessageContent(
         voice.durationSec.coerceAtLeast(0) * 1000L
     }
     val elapsedMs = if (isThisActive) playbackState.positionMs else 0L
-    val progress = if (isThisActive) playbackState.progress else 0f
+    val targetProgress = if (isThisActive) playbackState.progress else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = NetzMotion.SnappyFloatSpec,
+        label = "voice_progress",
+    )
     val displayError = localError ?: if (isThisActive) playbackState.errorMessage else null
 
     val playButtonBg = if (isOutgoing) colors.emerald else colors.emeraldSubtle
@@ -149,6 +167,7 @@ fun VoiceMessageContent(
             Box(
                 modifier = Modifier
                     .size(42.dp)
+                    .netzPressScale(scale = 0.90f, haptic = true)
                     .clip(CircleShape)
                     .background(playButtonBg)
                     .then(
@@ -173,7 +192,7 @@ fun VoiceMessageContent(
                                 AudioPlaybackMetadataStore.updateWithSource(
                                     meta = AudioTrackMeta(
                                         messageId = messageId,
-                                        title = "Voice message",
+                                        title = "Голосовое сообщение",
                                         subtitle = "",
                                         isMusic = false,
                                         chatId = chatId,
@@ -204,7 +223,7 @@ fun VoiceMessageContent(
                                                 AudioPlaybackMetadataStore.updateWithSource(
                                                     meta = AudioTrackMeta(
                                                         messageId = messageId,
-                                                        title = "Voice message",
+                                                        title = "Голосовое сообщение",
                                                         subtitle = "",
                                                         isMusic = false,
                                                         chatId = chatId,
@@ -252,12 +271,27 @@ fun VoiceMessageContent(
                         )
                     }
                 } else {
-                    Icon(
-                        imageVector = if (isThisPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isThisPlaying) "Pause voice message" else "Play voice message",
-                        tint = playButtonIconTint,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    AnimatedContent(
+                        targetState = isThisPlaying,
+                        transitionSpec = {
+                            (scaleIn(initialScale = 0.72f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                                fadeIn(animationSpec = tween(120))) togetherWith
+                                (scaleOut(targetScale = 0.72f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                                    fadeOut(animationSpec = tween(100)))
+                        },
+                        label = "voice_play_pause_icon",
+                    ) { playing ->
+                        Icon(
+                            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (playing) {
+                                "Пауза голосового сообщения"
+                            } else {
+                                "Воспроизвести голосовое сообщение"
+                            },
+                            tint = playButtonIconTint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
 
@@ -266,7 +300,7 @@ fun VoiceMessageContent(
             Column(modifier = Modifier.weight(1f)) {
                 VoiceWaveformScrubber(
                     bars = waveformBars,
-                    progress = progress,
+                    progress = animatedProgress,
                     activeColor = activeBarColor,
                     inactiveColor = inactiveBarColor,
                     enabled = isThisActive,
@@ -285,52 +319,96 @@ fun VoiceMessageContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val timeLabel = if (isThisActive) {
-                        "${formatDurationMs(elapsedMs)} / ${formatDurationMs(activeDurationMs)}"
-                    } else {
-                        formatDurationMs(activeDurationMs)
-                    }
-                    Text(
-                        text = timeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = NetzMonoFontFamily,
-                            color = colors.textSecondary,
-                        ),
-                        maxLines = 1,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AnimatedVisibility(
+                            visible = isThisActive,
+                            enter = NetzMotion.popEnter(),
+                            exit = NetzMotion.popExit(),
+                        ) {
+                            NetzAudioEqualizer(
+                                isPlaying = isThisPlaying,
+                                color = activeBarColor,
+                                barWidth = 2.dp,
+                                maxHeight = 11.dp,
+                            )
+                        }
 
-                    if (isThisActive) {
+                        val activeSeconds = (activeDurationMs.coerceAtLeast(0L) / 1000L).toInt()
+                        val elapsedSeconds = (elapsedMs.coerceAtLeast(0L) / 1000L).toInt()
+                        val timeLabel = if (isThisActive) {
+                            "${NetzRussianFormat.formatDurationSeconds(elapsedSeconds)} / " +
+                                NetzRussianFormat.formatDurationSeconds(activeSeconds)
+                        } else {
+                            NetzRussianFormat.formatDurationSeconds(activeSeconds)
+                        }
+                        Text(
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = NetzMonoFontFamily,
+                                color = colors.textSecondary,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = isThisActive,
+                        enter = NetzMotion.popEnter(),
+                        exit = NetzMotion.popExit(),
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = colors.emeraldSubtle,
                             border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
                             modifier = Modifier
+                                .netzPressScale(scale = 0.90f, haptic = true)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { VoicePlayerManager.cycleSpeed() },
                         ) {
-                            Text(
-                                text = playbackState.speed.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = NetzMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.neonMint,
-                                ),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                            AnimatedContent(
+                                targetState = playbackState.speed.label,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.85f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                                        fadeIn(animationSpec = tween(120))) togetherWith
+                                        (scaleOut(targetScale = 0.85f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                                            fadeOut(animationSpec = tween(90))) using
+                                        SizeTransform(clip = false)
+                                },
+                                label = "voice_speed_label",
+                            ) { speedLabel ->
+                                Text(
+                                    text = speedLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = NetzMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.neonMint,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (!displayError.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = displayError,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.danger,
-                maxLines = 2,
-            )
+        AnimatedVisibility(
+            visible = !displayError.isNullOrBlank(),
+            enter = NetzMotion.panelEnter(),
+            exit = NetzMotion.panelExit(),
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = displayError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.danger,
+                    maxLines = 2,
+                )
+            }
         }
 
         if (voice.caption.isNotBlank()) {
@@ -418,14 +496,14 @@ fun VoiceRecordBar(
 ) {
     val colors = NetzTheme.colors
     val infiniteTransition = rememberInfiniteTransition(label = "voice_record_pulse")
-    val dotAlpha by infiniteTransition.animateFloat(
+    val dotPulse by infiniteTransition.animateFloat(
         initialValue = 1f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "record_dot_alpha",
+        label = "record_dot_pulse",
     )
 
     Surface(
@@ -442,11 +520,13 @@ fun VoiceRecordBar(
         ) {
             IconButton(
                 onClick = onCancel,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(40.dp)
+                    .netzPressScale(scale = 0.90f, haptic = true),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Cancel recording",
+                    contentDescription = "Отменить запись",
                     tint = colors.danger,
                     modifier = Modifier.size(22.dp),
                 )
@@ -457,15 +537,21 @@ fun VoiceRecordBar(
             Box(
                 modifier = Modifier
                     .size(10.dp)
-                    .alpha(dotAlpha)
+                    .graphicsLayer {
+                        alpha = dotPulse
+                        val dotScale = 0.85f + 0.25f * dotPulse
+                        scaleX = dotScale
+                        scaleY = dotScale
+                    }
                     .clip(CircleShape)
                     .background(colors.danger),
             )
 
             Spacer(modifier = Modifier.width(8.dp))
 
+            val recordingSec = (recordingState.elapsedMs.coerceAtLeast(0L) / 1000L).toInt()
             Text(
-                text = formatDurationMs(recordingState.elapsedMs),
+                text = NetzRussianFormat.formatDurationSeconds(recordingSec),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontFamily = NetzMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
@@ -490,6 +576,7 @@ fun VoiceRecordBar(
             Box(
                 modifier = Modifier
                     .size(40.dp)
+                    .netzPressScale(scale = 0.90f, haptic = true)
                     .clip(CircleShape)
                     .background(colors.emerald)
                     .clickable(onClick = onSend),
@@ -497,7 +584,7 @@ fun VoiceRecordBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Send,
-                    contentDescription = "Send voice message",
+                    contentDescription = "Отправить голосовое сообщение",
                     tint = Color(0xFF031A12),
                     modifier = Modifier.size(20.dp),
                 )

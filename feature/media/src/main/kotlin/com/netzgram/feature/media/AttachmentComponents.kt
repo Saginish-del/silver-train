@@ -72,7 +72,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.netzgram.core.designsystem.NetzHairlineDivider
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.DocumentAttachment
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MediaType
@@ -182,6 +187,7 @@ fun PhotoMessageContent(
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
                 .clip(RoundedCornerShape(14.dp))
+                .netzPressScale()
                 .clickable {
                     if (localFile != null && fileState.isDownloaded) {
                         onOpenFullScreen(photo, localFile.absolutePath)
@@ -198,7 +204,7 @@ fun PhotoMessageContent(
                     localImageRequest != null && fileState.isDownloaded -> {
                         AsyncImage(
                             model = localImageRequest,
-                            contentDescription = photo.caption.ifBlank { "Photo attachment" },
+                            contentDescription = photo.caption.ifBlank { "Фотография" },
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -220,10 +226,9 @@ fun PhotoMessageContent(
                         )
                     }
                     else -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.obsidianBg),
+                        NetzShimmerBox(
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(14.dp),
                         )
                     }
                 }
@@ -240,6 +245,7 @@ fun PhotoMessageContent(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .clip(CircleShape)
+                                    .netzPressScale(scale = 0.92f)
                                     .background(colors.obsidianBg.copy(alpha = 0.85f))
                                     .clickable {
                                         userCancelled = true
@@ -264,7 +270,7 @@ fun PhotoMessageContent(
                                 }
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Cancel download",
+                                    contentDescription = "Отменить загрузку",
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -274,6 +280,7 @@ fun PhotoMessageContent(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .clip(CircleShape)
+                                    .netzPressScale(scale = 0.92f)
                                     .background(colors.obsidianBg.copy(alpha = 0.85f))
                                     .clickable {
                                         userCancelled = false
@@ -283,7 +290,7 @@ fun PhotoMessageContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Download,
-                                    contentDescription = "Download photo",
+                                    contentDescription = "Скачать фото",
                                     tint = colors.neonMint,
                                     modifier = Modifier.size(24.dp),
                                 )
@@ -300,7 +307,7 @@ fun PhotoMessageContent(
                                 .padding(8.dp),
                         ) {
                             Text(
-                                text = MediaFileHelper.formatFileSize(fileState.totalSize),
+                                text = NetzRussianFormat.formatBytes(fileState.totalSize),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textPrimary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -349,6 +356,7 @@ fun DocumentMessageContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
+                .netzPressScale()
                 .clickable {
                     when {
                         isReady && localFile != null -> {
@@ -369,15 +377,15 @@ fun DocumentMessageContent(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(if (isReady) colors.emeraldSubtle else colors.surfaceHighlight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        fileState.isDownloading -> {
+                when {
+                    fileState.isDownloading -> {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceHighlight),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             if (fileState.totalSize > 0L) {
                                 CircularProgressIndicator(
                                     progress = { fileState.progress },
@@ -395,27 +403,34 @@ fun DocumentMessageContent(
                             }
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Cancel download",
+                                contentDescription = "Отменить загрузку",
                                 tint = colors.textPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        isReady -> {
-                            Icon(
-                                imageVector = iconForMimeType(document.mimeType, document.fileName),
-                                contentDescription = null,
-                                tint = colors.neonMint,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        else -> {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = "Download document",
-                                tint = colors.emerald,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                    }
+                    isReady -> {
+                        NetzSquircleIcon(
+                            icon = iconForMimeType(document.mimeType, document.fileName),
+                            tint = colors.neonMint,
+                            containerColor = colors.emeraldSubtle,
+                            borderColor = colors.emerald.copy(alpha = 0.28f),
+                            size = 44.dp,
+                            iconSize = 22.dp,
+                            cornerRadius = 13.dp,
+                        )
+                    }
+                    else -> {
+                        NetzSquircleIcon(
+                            icon = Icons.Rounded.Download,
+                            tint = colors.emerald,
+                            containerColor = colors.surfaceHighlight,
+                            borderColor = colors.border,
+                            size = 44.dp,
+                            iconSize = 22.dp,
+                            cornerRadius = 13.dp,
+                            contentDescription = "Скачать документ",
+                        )
                     }
                 }
 
@@ -423,22 +438,22 @@ fun DocumentMessageContent(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = document.fileName.ifBlank { "Document" },
+                        text = document.fileName.ifBlank { "Документ" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    val sizeText = MediaFileHelper.formatFileSize(fileState.totalSize)
+                    val sizeText = NetzRussianFormat.formatBytes(fileState.totalSize)
                     val statusText = when {
                         fileState.isDownloading && fileState.totalSize > 0L -> {
                             val pct = (fileState.progress * 100).toInt()
-                            "$sizeText • Downloading $pct%"
+                            "$sizeText • Загрузка $pct%"
                         }
-                        fileState.isDownloading -> "$sizeText • Downloading…"
-                        isReady -> "$sizeText • Tap to open"
-                        fileState.canBeDownloaded -> "$sizeText • Tap to download"
+                        fileState.isDownloading -> "$sizeText • Загрузка…"
+                        isReady -> "$sizeText • Нажмите, чтобы открыть"
+                        fileState.canBeDownloaded -> "$sizeText • Нажмите, чтобы скачать"
                         else -> sizeText
                     }
                     Text(
@@ -453,11 +468,13 @@ fun DocumentMessageContent(
                 if (isReady && localFile != null) {
                     IconButton(
                         onClick = { onOpenDocument(localFile.absolutePath, document.mimeType) },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .netzPressScale(scale = 0.9f),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.OpenInNew,
-                            contentDescription = "Open document",
+                            contentDescription = "Открыть документ",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -507,10 +524,12 @@ fun MediaPreviewBottomSheet(
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                text = if (isImagePreview) "Send Photo" else "Send Document",
+                text = if (isImagePreview) "Отправить фото" else "Отправить документ",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            NetzHairlineDivider()
             Spacer(modifier = Modifier.height(12.dp))
 
             val localFile = remember(attachment.localPath) { File(attachment.localPath) }
@@ -543,7 +562,7 @@ fun MediaPreviewBottomSheet(
                                 ""
                             }
                             Text(
-                                text = "$dims${MediaFileHelper.formatFileSize(attachment.sizeBytes)}",
+                                text = "$dims${NetzRussianFormat.formatBytes(attachment.sizeBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -564,20 +583,15 @@ fun MediaPreviewBottomSheet(
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(colors.emeraldSubtle),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = iconForMimeType(attachment.mimeType, attachment.fileName),
-                                contentDescription = null,
-                                tint = colors.neonMint,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        NetzSquircleIcon(
+                            icon = iconForMimeType(attachment.mimeType, attachment.fileName),
+                            tint = colors.neonMint,
+                            containerColor = colors.emeraldSubtle,
+                            borderColor = colors.emerald.copy(alpha = 0.28f),
+                            size = 48.dp,
+                            iconSize = 24.dp,
+                            cornerRadius = 14.dp,
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -589,7 +603,7 @@ fun MediaPreviewBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${MediaFileHelper.formatFileSize(attachment.sizeBytes)} • ${attachment.mimeType}",
+                                text = "${NetzRussianFormat.formatBytes(attachment.sizeBytes)} • ${attachment.mimeType}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                                 maxLines = 1,
@@ -605,7 +619,7 @@ fun MediaPreviewBottomSheet(
             OutlinedTextField(
                 value = caption,
                 onValueChange = { caption = it },
-                placeholder = { Text(text = "Add a caption…", color = colors.textMuted) },
+                placeholder = { Text(text = "Добавить подпись…", color = colors.textMuted) },
                 maxLines = 4,
                 shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
@@ -632,9 +646,10 @@ fun MediaPreviewBottomSheet(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textSecondary),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
+                        .height(48.dp)
+                        .netzPressScale(),
                 ) {
-                    Text(text = "Cancel")
+                    Text(text = "Отмена")
                 }
                 Button(
                     onClick = { onSend(attachment, caption.trim()) },
@@ -646,7 +661,8 @@ fun MediaPreviewBottomSheet(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
                         .weight(1.3f)
-                        .height(48.dp),
+                        .height(48.dp)
+                        .netzPressScale(),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
@@ -655,7 +671,7 @@ fun MediaPreviewBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Send",
+                        text = "Отправить",
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }

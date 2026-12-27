@@ -1,12 +1,19 @@
 package com.netzgram.feature.media
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -48,14 +53,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.netzgram.core.designsystem.NetzAudioEqualizer
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import kotlinx.coroutines.flow.MutableStateFlow
 
 data class AudioTrackMeta(
@@ -132,6 +143,7 @@ fun GlobalMiniPlayerBar(
     onTogglePlayPause: (() -> Unit)? = null,
 ) {
     val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
     val playbackState by VoicePlayerManager.state.collectAsState()
     val currentMeta by AudioPlaybackMetadataStore.metadata.collectAsState()
     val activeSource by AudioPlaybackMetadataStore.activeSource.collectAsState()
@@ -148,12 +160,20 @@ fun GlobalMiniPlayerBar(
 
     AnimatedVisibility(
         visible = isVisible,
-        enter = expandVertically(expandFrom = Alignment.Top) +
-            slideInVertically(initialOffsetY = { -it }) +
-            fadeIn(),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) +
-            slideOutVertically(targetOffsetY = { -it }) +
-            fadeOut(),
+        enter = expandVertically(
+            expandFrom = Alignment.Top,
+            animationSpec = NetzMotion.SmoothIntSizeSpec,
+        ) + slideInVertically(
+            initialOffsetY = { -it },
+            animationSpec = NetzMotion.SmoothIntOffsetSpec,
+        ) + fadeIn(animationSpec = tween(180)),
+        exit = shrinkVertically(
+            shrinkTowards = Alignment.Top,
+            animationSpec = NetzMotion.SmoothIntSizeSpec,
+        ) + slideOutVertically(
+            targetOffsetY = { -it },
+            animationSpec = NetzMotion.SmoothIntOffsetSpec,
+        ) + fadeOut(animationSpec = tween(140)),
         modifier = modifier,
     ) {
         val state = if (playbackState.activeMessageId != null) playbackState else snapshotHolder.state
@@ -168,30 +188,35 @@ fun GlobalMiniPlayerBar(
 
         val isMusic = meta?.isMusic == true
         val title = meta?.title?.takeIf { it.isNotBlank() }
-            ?: if (isMusic) "Audio track" else "Voice message"
+            ?: if (isMusic) "Аудиозапись" else "Голосовое сообщение"
         val subtitle = state.errorMessage?.takeIf { it.isNotBlank() }
             ?: meta?.subtitle?.takeIf { it.isNotBlank() }
             ?: if (state.durationMs > 0L) {
                 "${formatDurationMs(state.positionMs)} / ${formatDurationMs(state.durationMs)}"
             } else {
-                "Playing"
+                "Воспроизведение"
             }
 
         var trackWidthPx by remember { mutableIntStateOf(0) }
         var isDragging by remember { mutableStateOf(false) }
         var dragProgress by remember { mutableFloatStateOf(0f) }
-        val displayedProgress = if (isDragging) dragProgress else state.progress
+        val smoothProgress by animateFloatAsState(
+            targetValue = state.progress.coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 80, easing = LinearEasing),
+            label = "mini_player_progress",
+        )
+        val displayedProgress = if (isDragging) dragProgress else smoothProgress
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.obsidianBg)
+                .background(netzTranslucentBarColor(alpha = 0.94f))
                 .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier),
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.surfaceElevated,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.85f)),
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,10 +229,11 @@ fun GlobalMiniPlayerBar(
                         .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Circular Play/Pause button
+                    // Круглая кнопка Play/Pause с пружинным откликом
                     Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .netzPressScale(scale = 0.90f, haptic = true, enabled = canTogglePlayPause)
                             .clip(CircleShape)
                             .background(
                                 if (canTogglePlayPause) {
@@ -229,28 +255,32 @@ fun GlobalMiniPlayerBar(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) {
-                                Icons.Rounded.Pause
-                            } else {
-                                Icons.Rounded.PlayArrow
+                        AnimatedContent(
+                            targetState = state.isPlaying,
+                            transitionSpec = {
+                                (scaleIn(initialScale = 0.72f, animationSpec = NetzMotion.BouncyFloatSpec) + fadeIn(tween(120)))
+                                    .togetherWith(
+                                        scaleOut(targetScale = 0.72f, animationSpec = tween(100)) + fadeOut(tween(100)),
+                                    )
                             },
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            tint = if (canTogglePlayPause) {
-                                colors.obsidianBg
-                            } else {
-                                colors.neonMint
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
+                            label = "mini_player_play_pause",
+                        ) { playing ->
+                            Icon(
+                                imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (playing) "Пауза" else "Воспроизвести",
+                                tint = if (canTogglePlayPause) colors.obsidianBg else colors.neonMint,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    // Track title & subtitle (tappable to jump to chat)
+                    // Живой эквалайзер + название и прогресс (тап открывает чат)
                     Row(
                         modifier = Modifier
                             .weight(1f)
+                            .netzPressScale(scale = 0.98f, haptic = true, enabled = onOpenChat != null)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = onOpenChat != null) {
                                 onOpenChat?.invoke()
@@ -258,18 +288,14 @@ fun GlobalMiniPlayerBar(
                             .padding(vertical = 2.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = if (isMusic) {
-                                Icons.Rounded.MusicNote
-                            } else {
-                                Icons.Rounded.GraphicEq
-                            },
-                            contentDescription = null,
-                            tint = colors.neonMint,
-                            modifier = Modifier.size(16.dp),
+                        NetzAudioEqualizer(
+                            isPlaying = state.isPlaying,
+                            color = colors.neonMint,
+                            barWidth = 2.5.dp,
+                            maxHeight = 14.dp,
                         )
 
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -311,7 +337,7 @@ fun GlobalMiniPlayerBar(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    // Speed toggle chip (1x / 1.5x / 2x)
+                    // Переключатель скорости (1x → 1.5x → 2x) с микро-подпрыгиванием и тактильным кликом
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (state.speed == PlaybackSpeed.NORMAL) {
@@ -320,42 +346,59 @@ fun GlobalMiniPlayerBar(
                             colors.emeraldSubtle
                         },
                         border = BorderStroke(
-                            0.75.dp,
+                            0.5.dp,
                             if (state.speed == PlaybackSpeed.NORMAL) {
                                 colors.border
                             } else {
-                                colors.emerald.copy(alpha = 0.6f)
+                                colors.emerald.copy(alpha = 0.65f)
                             },
                         ),
                         modifier = Modifier
+                            .netzPressScale(scale = 0.90f, haptic = false)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { VoicePlayerManager.cycleSpeed() },
-                    ) {
-                        Text(
-                            text = state.speed.label,
-                            fontFamily = NetzMonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = if (state.speed == PlaybackSpeed.NORMAL) {
-                                colors.textSecondary
-                            } else {
-                                colors.neonMint
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                VoicePlayerManager.cycleSpeed()
                             },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+                    ) {
+                        AnimatedContent(
+                            targetState = state.speed,
+                            transitionSpec = {
+                                (scaleIn(initialScale = 0.72f, animationSpec = NetzMotion.BouncyFloatSpec) + fadeIn(tween(120)))
+                                    .togetherWith(
+                                        scaleOut(targetScale = 0.85f, animationSpec = tween(90)) + fadeOut(tween(90)),
+                                    )
+                            },
+                            label = "mini_player_speed",
+                        ) { speed ->
+                            Text(
+                                text = speed.label,
+                                fontFamily = NetzMonoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                color = if (speed == PlaybackSpeed.NORMAL) {
+                                    colors.textSecondary
+                                } else {
+                                    colors.neonMint
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
 
-                    // Close / Stop button
+                    // Кнопка остановки
                     IconButton(
                         onClick = {
                             VoicePlayerManager.stop()
                             AudioPlaybackMetadataStore.clear()
                         },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .netzPressScale(scale = 0.88f, haptic = true),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Stop playback",
+                            contentDescription = "Остановить воспроизведение",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp),
                         )

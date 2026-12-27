@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.netzgram.core.designsystem.NetzMotion
 import com.netzgram.core.designsystem.NetzSplashOverlay
 import com.netzgram.core.model.AuthState
 import com.netzgram.core.model.ConnectionStatus
@@ -119,11 +120,11 @@ fun NetzgramNavHost(
     }
 
     val splashStatusText = when (connectionStatus) {
-        ConnectionStatus.WAITING_FOR_NETWORK -> "Waiting for network..."
-        ConnectionStatus.CONNECTING_TO_PROXY -> "Connecting to proxy..."
-        ConnectionStatus.CONNECTING -> "Connecting to Netzgram..."
-        ConnectionStatus.UPDATING -> "Syncing encrypted session..."
-        ConnectionStatus.READY -> "Initializing Netzgram..."
+        ConnectionStatus.WAITING_FOR_NETWORK -> "Ожидание сети…"
+        ConnectionStatus.CONNECTING_TO_PROXY -> "Подключение к прокси…"
+        ConnectionStatus.CONNECTING -> "Подключение к Netzgram…"
+        ConnectionStatus.UPDATING -> "Синхронизация чатов…"
+        ConnectionStatus.READY -> "Запуск Netzgram…"
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -159,36 +160,32 @@ fun NetzgramNavHost(
                         if (isMiniPlayerVisible) WindowInsets.statusBars else WindowInsets(0),
                     ),
             enterTransition = {
-                fadeIn(animationSpec = tween(220)) +
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(240),
-                        initialOffset = { it / 6 },
-                    )
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    initialOffset = { it },
+                ) + fadeIn(animationSpec = tween(180), initialAlpha = 0.88f)
             },
             exitTransition = {
-                fadeOut(animationSpec = tween(200)) +
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(240),
-                        targetOffset = { it / 6 },
-                    )
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    targetOffset = { it / 4 },
+                ) + fadeOut(animationSpec = tween(240), targetAlpha = 0.68f)
             },
             popEnterTransition = {
-                fadeIn(animationSpec = tween(220)) +
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(240),
-                        initialOffset = { it / 6 },
-                    )
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    initialOffset = { it / 4 },
+                ) + fadeIn(animationSpec = tween(220), initialAlpha = 0.68f)
             },
             popExitTransition = {
-                fadeOut(animationSpec = tween(200)) +
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(240),
-                        targetOffset = { it / 6 },
-                    )
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                    targetOffset = { it },
+                ) + fadeOut(animationSpec = tween(180), targetAlpha = 0.9f)
             },
         ) {
             composable(route = NetzRoutes.AUTH) {

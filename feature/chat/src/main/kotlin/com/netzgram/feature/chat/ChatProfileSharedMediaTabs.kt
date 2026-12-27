@@ -1,5 +1,13 @@
 package com.netzgram.feature.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,8 +45,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,7 +69,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.netzgram.core.designsystem.NetzAudioEqualizer
+import com.netzgram.core.designsystem.NetzHairlineDivider
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
+import com.netzgram.core.designsystem.NetzShimmerListPlaceholder
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMemberInfo
@@ -74,18 +88,15 @@ import com.netzgram.core.model.MessageRepository
 import com.netzgram.core.model.SharedMediaFilter
 import com.netzgram.core.model.toPreviewText
 import java.net.URI
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 enum class ProfileTab(val label: String) {
-    MEDIA("Media"),
-    FILES("Files"),
-    LINKS("Links"),
-    VOICE("Voice"),
-    MUSIC("Music"),
-    MEMBERS("Members"),
+    MEDIA("Медиа"),
+    FILES("Файлы"),
+    LINKS("Ссылки"),
+    VOICE("Голосовые"),
+    MUSIC("Аудио"),
+    MEMBERS("Участники"),
 }
 
 @Immutable
@@ -220,111 +231,147 @@ fun ChatProfileSharedMediaSection(
             .fillMaxWidth()
             .background(colors.surface),
     ) {
+        Text(
+            text = "Медиафайлы",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+        )
         ProfileTabStrip(
             tabs = availableTabs,
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
         )
-        HorizontalDivider(color = colors.border, thickness = 1.dp)
+        NetzHairlineDivider()
 
         val contentModifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 200.dp, max = 520.dp)
 
-        when (selectedTab) {
-            ProfileTab.MEMBERS -> {
-                when (val state = membersState) {
-                    is TabLoadState.Idle,
-                    is TabLoadState.Loading,
-                    -> TabLoadingState(modifier = contentModifier)
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+                val forward = availableTabs.indexOf(targetState) >= availableTabs.indexOf(initialState)
+                ContentTransform(
+                    targetContentEnter = slideInHorizontally(
+                        animationSpec = NetzMotion.SmoothIntOffsetSpec,
+                        initialOffsetX = { width -> if (forward) width / 8 else -width / 8 },
+                    ) + fadeIn(animationSpec = tween(180)),
+                    initialContentExit = slideOutHorizontally(
+                        animationSpec = NetzMotion.SnappyIntOffsetSpec,
+                        targetOffsetX = { width -> if (forward) -width / 10 else width / 10 },
+                    ) + fadeOut(animationSpec = tween(120)),
+                )
+            },
+            label = "shared_media_tab_content",
+        ) { tab ->
+            when (tab) {
+                ProfileTab.MEMBERS -> {
+                    when (val state = membersState) {
+                        is TabLoadState.Idle,
+                        is TabLoadState.Loading,
+                        -> TabLoadingState(
+                            selectedTab = tab,
+                            modifier = contentModifier,
+                        )
 
-                    is TabLoadState.Error -> TabErrorState(
-                        message = state.message,
-                        onRetry = {
-                            membersState = TabLoadState.Idle
-                            retryNonce++
-                        },
-                        modifier = contentModifier,
-                    )
+                        is TabLoadState.Error -> TabErrorState(
+                            message = state.message,
+                            onRetry = {
+                                membersState = TabLoadState.Idle
+                                retryNonce++
+                            },
+                            modifier = contentModifier,
+                        )
 
-                    is TabLoadState.Content -> {
-                        if (state.items.isEmpty()) {
-                            TabEmptyState(
-                                icon = Icons.Rounded.Group,
-                                title = "No members found",
-                                subtitle = "Members will appear here once loaded.",
-                                modifier = contentModifier,
-                            )
-                        } else {
-                            MembersList(
-                                members = state.items,
-                                onMemberClick = onMemberClick,
-                                modifier = contentModifier,
-                            )
+                        is TabLoadState.Content -> {
+                            if (state.items.isEmpty()) {
+                                TabEmptyState(
+                                    icon = tab.emptyIcon(),
+                                    title = tab.emptyTitle(),
+                                    subtitle = tab.emptySubtitle(),
+                                    modifier = contentModifier,
+                                )
+                            } else {
+                                MembersList(
+                                    members = state.items,
+                                    onMemberClick = onMemberClick,
+                                    modifier = contentModifier,
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            else -> {
-                when (val state = mediaTabCache[selectedTab] ?: TabLoadState.Idle) {
-                    is TabLoadState.Idle,
-                    is TabLoadState.Loading,
-                    -> TabLoadingState(modifier = contentModifier)
+                else -> {
+                    when (val state = mediaTabCache[tab] ?: TabLoadState.Idle) {
+                        is TabLoadState.Idle,
+                        is TabLoadState.Loading,
+                        -> TabLoadingState(
+                            selectedTab = tab,
+                            modifier = contentModifier,
+                        )
 
-                    is TabLoadState.Error -> TabErrorState(
-                        message = state.message,
-                        onRetry = {
-                            mediaTabCache[selectedTab] = TabLoadState.Idle
-                            retryNonce++
-                        },
-                        modifier = contentModifier,
-                    )
+                        is TabLoadState.Error -> TabErrorState(
+                            message = state.message,
+                            onRetry = {
+                                mediaTabCache[tab] = TabLoadState.Idle
+                                retryNonce++
+                            },
+                            modifier = contentModifier,
+                        )
 
-                    is TabLoadState.Content -> {
-                        val messages = state.items
-                        if (messages.isEmpty()) {
-                            TabEmptyState(
-                                icon = selectedTab.emptyIcon(),
-                                title = "No ${selectedTab.label.lowercase(Locale.US)} yet",
-                                subtitle = "Shared ${selectedTab.label.lowercase(Locale.US)} from this chat will appear here.",
-                                modifier = contentModifier,
-                            )
-                        } else {
-                            when (selectedTab) {
-                                ProfileTab.MEDIA -> MediaGrid(
-                                    messages = messages,
-                                    onMessageClick = onMessageClick,
+                        is TabLoadState.Content -> {
+                            val messages = state.items
+                            if (messages.isEmpty()) {
+                                TabEmptyState(
+                                    icon = tab.emptyIcon(),
+                                    title = tab.emptyTitle(),
+                                    subtitle = tab.emptySubtitle(),
                                     modifier = contentModifier,
                                 )
+                            } else {
+                                Column(modifier = contentModifier) {
+                                    TabSummaryHeader(
+                                        text = tab.countLabel(messages.size),
+                                    )
+                                    when (tab) {
+                                        ProfileTab.MEDIA -> MediaGrid(
+                                            messages = messages,
+                                            onMessageClick = onMessageClick,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
 
-                                ProfileTab.FILES -> FilesList(
-                                    messages = messages,
-                                    onMessageClick = onMessageClick,
-                                    modifier = contentModifier,
-                                )
+                                        ProfileTab.FILES -> FilesList(
+                                            messages = messages,
+                                            onMessageClick = onMessageClick,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
 
-                                ProfileTab.LINKS -> LinksList(
-                                    messages = messages,
-                                    onMessageClick = onMessageClick,
-                                    modifier = contentModifier,
-                                )
+                                        ProfileTab.LINKS -> LinksList(
+                                            messages = messages,
+                                            onMessageClick = onMessageClick,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
 
-                                ProfileTab.VOICE -> AudioList(
-                                    messages = messages,
-                                    isVoice = true,
-                                    onMessageClick = onMessageClick,
-                                    modifier = contentModifier,
-                                )
+                                        ProfileTab.VOICE -> AudioList(
+                                            messages = messages,
+                                            isVoice = true,
+                                            onMessageClick = onMessageClick,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
 
-                                ProfileTab.MUSIC -> AudioList(
-                                    messages = messages,
-                                    isVoice = false,
-                                    onMessageClick = onMessageClick,
-                                    modifier = contentModifier,
-                                )
+                                        ProfileTab.MUSIC -> AudioList(
+                                            messages = messages,
+                                            isVoice = false,
+                                            onMessageClick = onMessageClick,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
 
-                                ProfileTab.MEMBERS -> Unit
+                                        ProfileTab.MEMBERS -> Unit
+                                    }
+                                }
                             }
                         }
                     }
@@ -332,6 +379,21 @@ fun ChatProfileSharedMediaSection(
             }
         }
     }
+}
+
+@Composable
+private fun TabSummaryHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = NetzTheme.colors
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.textMuted,
+        maxLines = 1,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -353,14 +415,27 @@ private fun ProfileTabStrip(
     ) {
         tabs.forEach { tab ->
             val isSelected = tab == selectedTab
-            val containerColor = if (isSelected) colors.emeraldSubtle else colors.surfaceElevated
-            val borderColor = if (isSelected) colors.emerald.copy(alpha = 0.6f) else colors.border
-            val contentColor = if (isSelected) colors.neonMint else colors.textSecondary
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) colors.emeraldSubtle else colors.surfaceElevated,
+                animationSpec = NetzMotion.smoothSpring(),
+                label = "tab_container_color",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) colors.emerald.copy(alpha = 0.65f) else colors.border,
+                animationSpec = NetzMotion.smoothSpring(),
+                label = "tab_border_color",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (isSelected) colors.neonMint else colors.textSecondary,
+                animationSpec = NetzMotion.smoothSpring(),
+                label = "tab_content_color",
+            )
 
             Surface(
                 color = containerColor,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
+                    .netzPressScale(scale = 0.94f)
                     .clip(RoundedCornerShape(12.dp))
                     .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
                     .clickable { onTabSelected(tab) },
@@ -390,7 +465,7 @@ private fun MediaGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = modifier,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -403,6 +478,7 @@ private fun MediaGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
+                    .netzPressScale(scale = 0.96f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.linearGradient(
@@ -413,7 +489,7 @@ private fun MediaGrid(
                             },
                         ),
                     )
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                    .border(0.5.dp, colors.border, RoundedCornerShape(10.dp))
                     .clickable { onMessageClick(tile.messageId) },
             ) {
                 Icon(
@@ -484,7 +560,7 @@ private fun FilesList(
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
     ) {
         items(
             items = rows,
@@ -494,6 +570,7 @@ private fun FilesList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .netzPressScale(scale = 0.985f)
                     .clickable { onMessageClick(row.messageId) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -501,15 +578,15 @@ private fun FilesList(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.emeraldSubtle)
-                        .border(1.dp, colors.outgoingBubbleBorder, RoundedCornerShape(10.dp)),
+                        .border(0.5.dp, colors.outgoingBubbleBorder, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
+                            contentDescription = "Файл",
                             tint = colors.neonMint,
                             modifier = Modifier.size(18.dp),
                         )
@@ -545,10 +622,7 @@ private fun FilesList(
                     )
                 }
             }
-            HorizontalDivider(
-                color = colors.border.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 72.dp),
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(start = 72.dp))
         }
     }
 }
@@ -564,7 +638,7 @@ private fun LinksList(
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
     ) {
         items(
             items = rows,
@@ -574,25 +648,21 @@ private fun LinksList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .netzPressScale(scale = 0.985f)
                     .clickable { onMessageClick(row.messageId) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.surfaceElevated)
-                        .border(1.dp, colors.border, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Link,
-                        contentDescription = null,
-                        tint = colors.neonMint,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.Link,
+                    tint = colors.neonMint,
+                    containerColor = colors.surfaceElevated,
+                    borderColor = colors.border,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                    cornerRadius = 12.dp,
+                    contentDescription = "Ссылка",
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -625,10 +695,7 @@ private fun LinksList(
                     )
                 }
             }
-            HorizontalDivider(
-                color = colors.border.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 72.dp),
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(start = 72.dp))
         }
     }
 }
@@ -645,7 +712,7 @@ private fun AudioList(
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
     ) {
         items(
             items = rows,
@@ -655,25 +722,21 @@ private fun AudioList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .netzPressScale(scale = 0.985f)
                     .clickable { onMessageClick(row.messageId) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.emeraldSubtle)
-                        .border(1.dp, colors.outgoingBubbleBorder, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (row.isVoice) Icons.Rounded.Mic else Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = colors.neonMint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                NetzSquircleIcon(
+                    icon = if (row.isVoice) Icons.Rounded.Mic else Icons.Rounded.MusicNote,
+                    tint = colors.neonMint,
+                    containerColor = colors.emeraldSubtle,
+                    borderColor = colors.outgoingBubbleBorder,
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    cornerRadius = 22.dp,
+                    contentDescription = if (row.isVoice) "Голосовое сообщение" else "Аудиозапись",
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -696,19 +759,27 @@ private fun AudioList(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                Text(
-                    text = row.durationLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textMuted,
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    NetzAudioEqualizer(
+                        isPlaying = false,
+                        color = colors.emerald.copy(alpha = 0.7f),
+                        barWidth = 2.dp,
+                        maxHeight = 12.dp,
+                    )
+                    Text(
+                        text = row.durationLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                    )
+                }
             }
-            HorizontalDivider(
-                color = colors.border.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 72.dp),
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(start = 72.dp))
         }
     }
 }
@@ -726,6 +797,9 @@ private fun MembersList(
         modifier = modifier,
         contentPadding = PaddingValues(vertical = 4.dp),
     ) {
+        item(key = "members_header", contentType = "section_header") {
+            TabSummaryHeader(text = NetzRussianFormat.formatMembers(members.size))
+        }
         items(
             items = pairs,
             key = { "member_${it.second.userId}" },
@@ -733,6 +807,7 @@ private fun MembersList(
         ) { (member, row) ->
             val rowModifier = Modifier
                 .fillMaxWidth()
+                .netzPressScale(scale = 0.985f, enabled = onMemberClick != null)
                 .let { base ->
                     if (onMemberClick != null) base.clickable { onMemberClick(member) } else base
                 }
@@ -747,7 +822,7 @@ private fun MembersList(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(colors.emeraldSubtle)
-                        .border(1.dp, colors.outgoingBubbleBorder, CircleShape),
+                        .border(0.5.dp, colors.outgoingBubbleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -798,7 +873,7 @@ private fun MembersList(
                     Surface(
                         color = badgeBg,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.border(1.dp, badgeBorder, RoundedCornerShape(8.dp)),
+                        modifier = Modifier.border(0.5.dp, badgeBorder, RoundedCornerShape(8.dp)),
                     ) {
                         Text(
                             text = row.badgeLabel,
@@ -810,37 +885,44 @@ private fun MembersList(
                     }
                 }
             }
-            HorizontalDivider(
-                color = colors.border.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 72.dp),
-            )
+            NetzHairlineDivider(modifier = Modifier.padding(start = 72.dp))
         }
     }
 }
 
 @Composable
-private fun TabLoadingState(modifier: Modifier = Modifier) {
-    val colors = NetzTheme.colors
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
+private fun TabLoadingState(
+    selectedTab: ProfileTab,
+    modifier: Modifier = Modifier,
+) {
+    if (selectedTab == ProfileTab.MEDIA) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CircularProgressIndicator(
-                color = colors.emerald,
-                trackColor = colors.surfaceHighlight,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(28.dp),
-            )
-            Text(
-                text = "Loading…",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
+            repeat(3) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    repeat(3) {
+                        NetzShimmerBox(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f),
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                    }
+                }
+            }
         }
+    } else {
+        NetzShimmerListPlaceholder(
+            itemCount = 5,
+            showAvatar = true,
+            avatarSize = 44.dp,
+            modifier = modifier,
+        )
     }
 }
 
@@ -860,21 +942,24 @@ private fun TabErrorState(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = message.ifBlank { "Unable to load items." },
+                text = message.ifBlank { "Не удалось загрузить данные." },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.danger,
                 textAlign = TextAlign.Center,
             )
-            TextButton(onClick = onRetry) {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.netzPressScale(scale = 0.94f),
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = null,
+                    contentDescription = "Повторить загрузку",
                     tint = colors.neonMint,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Retry",
+                    text = "Повторить",
                     color = colors.neonMint,
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -897,28 +982,23 @@ private fun TabEmptyState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceElevated)
-                    .border(1.dp, colors.border, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.textMuted,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+            NetzSquircleIcon(
+                icon = icon,
+                tint = colors.textMuted,
+                containerColor = colors.surfaceElevated,
+                borderColor = colors.border,
+                size = 54.dp,
+                iconSize = 26.dp,
+                cornerRadius = 16.dp,
+                contentDescription = null,
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
             )
@@ -950,10 +1030,37 @@ private fun ProfileTab.emptyIcon(): ImageVector = when (this) {
     ProfileTab.MEMBERS -> Icons.Rounded.Group
 }
 
+private fun ProfileTab.emptyTitle(): String = when (this) {
+    ProfileTab.MEDIA -> "Пока нет медиа"
+    ProfileTab.FILES -> "Пока нет файлов"
+    ProfileTab.LINKS -> "Пока нет ссылок"
+    ProfileTab.VOICE -> "Пока нет голосовых"
+    ProfileTab.MUSIC -> "Пока нет аудио"
+    ProfileTab.MEMBERS -> "Участники не найдены"
+}
+
+private fun ProfileTab.emptySubtitle(): String = when (this) {
+    ProfileTab.MEDIA -> "Фотографии, видео и анимации из этого чата появятся здесь."
+    ProfileTab.FILES -> "Документы и вложения, отправленные в чат, отобразятся в этом разделе."
+    ProfileTab.LINKS -> "Все веб-ссылки из сообщений чата будут собраны здесь."
+    ProfileTab.VOICE -> "Голосовые сообщения из этого чата появятся здесь."
+    ProfileTab.MUSIC -> "Аудиофайлы и музыкальные треки из чата отобразятся здесь."
+    ProfileTab.MEMBERS -> "Список участников появится после загрузки."
+}
+
+private fun ProfileTab.countLabel(count: Int): String = when (this) {
+    ProfileTab.MEDIA -> NetzRussianFormat.formatCount(count, "медиафайл", "медиафайла", "медиафайлов")
+    ProfileTab.FILES -> NetzRussianFormat.formatFiles(count)
+    ProfileTab.LINKS -> NetzRussianFormat.formatCount(count, "ссылка", "ссылки", "ссылок")
+    ProfileTab.VOICE -> NetzRussianFormat.formatCount(count, "голосовое", "голосовых", "голосовых")
+    ProfileTab.MUSIC -> NetzRussianFormat.formatCount(count, "аудиофайл", "аудиофайла", "аудиофайлов")
+    ProfileTab.MEMBERS -> NetzRussianFormat.formatMembers(count)
+}
+
 private fun ChatMessage.toMediaTileUi(): ProfileMediaTileUi = when (val content = body) {
     is MessageBody.Photo -> ProfileMediaTileUi(
         messageId = id,
-        kindLabel = "Photo",
+        kindLabel = "Фото",
         isVideo = false,
         isAnimation = false,
         durationLabel = null,
@@ -962,34 +1069,46 @@ private fun ChatMessage.toMediaTileUi(): ProfileMediaTileUi = when (val content 
 
     is MessageBody.Video -> ProfileMediaTileUi(
         messageId = id,
-        kindLabel = "Video",
+        kindLabel = "Видео",
         isVideo = true,
         isAnimation = false,
-        durationLabel = if (content.durationSec > 0) formatDuration(content.durationSec) else null,
+        durationLabel = if (content.durationSec > 0) {
+            NetzRussianFormat.formatDurationSeconds(content.durationSec)
+        } else {
+            null
+        },
         caption = content.caption,
     )
 
     is MessageBody.VideoNote -> ProfileMediaTileUi(
         messageId = id,
-        kindLabel = "Round",
+        kindLabel = "Кружок",
         isVideo = true,
         isAnimation = false,
-        durationLabel = if (content.durationSec > 0) formatDuration(content.durationSec) else null,
+        durationLabel = if (content.durationSec > 0) {
+            NetzRussianFormat.formatDurationSeconds(content.durationSec)
+        } else {
+            null
+        },
         caption = "",
     )
 
     is MessageBody.Animation -> ProfileMediaTileUi(
         messageId = id,
-        kindLabel = "GIF",
+        kindLabel = "Анимация",
         isVideo = false,
         isAnimation = true,
-        durationLabel = if (content.durationSec > 0) formatDuration(content.durationSec) else "GIF",
+        durationLabel = if (content.durationSec > 0) {
+            NetzRussianFormat.formatDurationSeconds(content.durationSec)
+        } else {
+            "Анимация"
+        },
         caption = content.caption,
     )
 
     else -> ProfileMediaTileUi(
         messageId = id,
-        kindLabel = "Media",
+        kindLabel = "Медиа",
         isVideo = false,
         isAnimation = false,
         durationLabel = null,
@@ -999,15 +1118,18 @@ private fun ChatMessage.toMediaTileUi(): ProfileMediaTileUi = when (val content 
 
 private fun ChatMessage.toFileRowUi(): ProfileFileRowUi {
     val fileName = when (val content = body) {
-        is MessageBody.Document -> content.document.fileName.ifBlank { "Document" }
-        else -> content.toPreviewText().ifBlank { "Document" }
+        is MessageBody.Document -> content.document.fileName.ifBlank { "Документ" }
+        else -> content.toPreviewText().ifBlank { "Документ" }
     }
-    val extension = fileName.substringAfterLast('.', "").uppercase(Locale.US).take(4).ifBlank { "FILE" }
-    val dateText = formatShortDate(dateEpochSec)
+    val extension = fileName.substringAfterLast('.', "")
+        .uppercase(NetzRussianFormat.LOCALE_RU)
+        .take(4)
+        .ifBlank { "ФАЙЛ" }
+    val dateText = NetzRussianFormat.formatShortDate(dateEpochSec)
     val metaLabel = listOf(senderName, dateText).filter { it.isNotBlank() }.joinToString(" · ")
     val sizeLabel = when (val content = body) {
-        is MessageBody.Document -> content.document.caption.ifBlank { "$extension file" }
-        else -> "$extension file"
+        is MessageBody.Document -> content.document.caption.ifBlank { "Файл $extension" }
+        else -> "Файл $extension"
     }
     return ProfileFileRowUi(
         messageId = id,
@@ -1026,7 +1148,7 @@ private fun ChatMessage.toLinkRowUi(): ProfileLinkRowUi {
     val host = extractHost(extractedUrl)
     val title = preview?.title?.takeIf { it.isNotBlank() }
         ?: preview?.siteName?.takeIf { it.isNotBlank() }
-        ?: host.ifBlank { "Shared link" }
+        ?: host.ifBlank { "Ссылка" }
     val snippet = preview?.description?.takeIf { it.isNotBlank() }
         ?: rawText.takeIf { it.isNotBlank() && it != extractedUrl }
         ?: body.toPreviewText()
@@ -1042,62 +1164,50 @@ private fun ChatMessage.toLinkRowUi(): ProfileLinkRowUi {
 private fun ChatMessage.toAudioRowUi(isVoice: Boolean): ProfileAudioRowUi = when (val content = body) {
     is MessageBody.Voice -> ProfileAudioRowUi(
         messageId = id,
-        title = senderName.ifBlank { "Voice message" },
-        subtitle = content.caption.ifBlank { formatShortDate(dateEpochSec) },
-        durationLabel = formatDuration(content.durationSec),
+        title = senderName.ifBlank { "Голосовое сообщение" },
+        subtitle = content.caption.ifBlank { NetzRussianFormat.formatShortDate(dateEpochSec) },
+        durationLabel = NetzRussianFormat.formatDurationSeconds(content.durationSec),
         isVoice = true,
     )
 
     is MessageBody.Audio -> ProfileAudioRowUi(
         messageId = id,
-        title = content.title.ifBlank { "Untitled audio" },
-        subtitle = content.performer.ifBlank { senderName.ifBlank { formatShortDate(dateEpochSec) } },
-        durationLabel = formatDuration(content.durationSec),
+        title = content.title.ifBlank { "Аудиозапись" },
+        subtitle = content.performer.ifBlank {
+            senderName.ifBlank { NetzRussianFormat.formatShortDate(dateEpochSec) }
+        },
+        durationLabel = NetzRussianFormat.formatDurationSeconds(content.durationSec),
         isVoice = false,
     )
 
     else -> ProfileAudioRowUi(
         messageId = id,
-        title = content.toPreviewText().ifBlank { if (isVoice) "Voice message" else "Audio" },
-        subtitle = listOf(senderName, formatShortDate(dateEpochSec)).filter { it.isNotBlank() }.joinToString(" · "),
-        durationLabel = "0:00",
+        title = content.toPreviewText().ifBlank {
+            if (isVoice) "Голосовое сообщение" else "Аудиозапись"
+        },
+        subtitle = listOf(senderName, NetzRussianFormat.formatShortDate(dateEpochSec))
+            .filter { it.isNotBlank() }
+            .joinToString(" · "),
+        durationLabel = NetzRussianFormat.formatDurationSeconds(0),
         isVoice = isVoice,
     )
 }
 
 private fun ChatMemberInfo.toMemberRowUi(): ProfileMemberRowUi {
     val badge = when {
-        isOwner -> roleLabel.ifBlank { "Owner" }
-        isAdmin -> roleLabel.ifBlank { "Admin" }
+        isOwner -> roleLabel.ifBlank { "Владелец" }
+        isAdmin -> roleLabel.ifBlank { "Администратор" }
         else -> null
     }
     return ProfileMemberRowUi(
         userId = userId,
-        displayName = displayName.ifBlank { "Unknown member" },
+        displayName = displayName.ifBlank { "Неизвестный участник" },
         initials = computeInitials(displayName),
         username = username?.trimStart('@')?.takeIf { it.isNotBlank() },
         badgeLabel = badge,
         isOwner = isOwner,
         isAdmin = isAdmin,
     )
-}
-
-private fun formatDuration(totalSeconds: Int): String {
-    val safe = totalSeconds.coerceAtLeast(0)
-    val hours = safe / 3600
-    val minutes = (safe % 3600) / 60
-    val seconds = safe % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%d:%02d", minutes, seconds)
-    }
-}
-
-private fun formatShortDate(epochSec: Int): String {
-    if (epochSec <= 0) return ""
-    val formatter = SimpleDateFormat("MMM d", Locale.US)
-    return formatter.format(Date(epochSec.toLong() * 1000L))
 }
 
 private fun extractFirstUrl(text: String): String? {
@@ -1114,7 +1224,7 @@ private fun computeInitials(name: String): String {
     val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return when {
         parts.isEmpty() -> "#"
-        parts.size == 1 -> parts[0].take(2).uppercase(Locale.US)
+        parts.size == 1 -> parts[0].take(2).uppercase(NetzRussianFormat.LOCALE_RU)
         else -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
     }
 }

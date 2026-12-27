@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -62,8 +61,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageRepository
@@ -106,7 +109,7 @@ fun StickerPackBottomSheet(
         actionError = null
         when (val result = messageRepository.getStickerSetDetail(setId)) {
             is AppResult.Success -> packDetail = result.data
-            is AppResult.Error -> loadError = result.message.ifBlank { "Unable to load sticker set" }
+            is AppResult.Error -> loadError = result.message.ifBlank { "Не удалось загрузить набор стикеров" }
         }
         isLoading = false
     }
@@ -127,25 +130,77 @@ fun StickerPackBottomSheet(
         ) {
             when {
                 isLoading -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(top = 8.dp),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            CircularProgressIndicator(
-                                color = colors.emerald,
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(32.dp),
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NetzShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.55f)
+                                        .height(20.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                )
+                                NetzShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.32f)
+                                        .height(13.dp),
+                                    shape = RoundedCornerShape(4.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            NetzShimmerBox(
+                                modifier = Modifier
+                                    .width(84.dp)
+                                    .height(26.dp),
+                                shape = RoundedCornerShape(10.dp),
                             )
-                            Text(
-                                text = "Loading sticker pack…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        NetzHairlineDivider(color = colors.border.copy(alpha = 0.55f))
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp),
+                            userScrollEnabled = false,
+                        ) {
+                            items(8) {
+                                NetzShimmerBox(
+                                    modifier = Modifier.aspectRatio(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                            }
+                        }
+
+                        NetzHairlineDivider(color = colors.border.copy(alpha = 0.55f))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            NetzShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
                             )
                         }
                     }
@@ -161,18 +216,20 @@ fun StickerPackBottomSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
+                            contentDescription = "Ошибка",
                             tint = colors.danger,
                             modifier = Modifier.size(36.dp),
                         )
                         Text(
-                            text = loadError ?: "Failed to load sticker pack",
+                            text = loadError ?: "Не удалось загрузить набор стикеров",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                         OutlinedButton(
                             onClick = { reloadTrigger++ },
+                            modifier = Modifier.netzPressScale(scale = 0.96f),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, colors.border),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = colors.neonMint,
@@ -180,18 +237,18 @@ fun StickerPackBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
+                                contentDescription = "Повторить попытку",
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "Retry")
+                            Text(text = "Повторить")
                         }
                     }
                 }
 
                 packDetail != null -> {
                     val detail = packDetail!!
-                    // Header
+                    // Шапка набора стикеров
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -201,7 +258,7 @@ fun StickerPackBottomSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = detail.title.ifBlank { detail.name.ifBlank { "Sticker Pack" } },
+                                text = detail.title.ifBlank { detail.name.ifBlank { "Набор стикеров" } },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary,
@@ -229,7 +286,7 @@ fun StickerPackBottomSheet(
                         ) {
                             val count = detail.stickers.size
                             Text(
-                                text = "$count ${if (count == 1) "sticker" else "stickers"}",
+                                text = NetzRussianFormat.formatStickers(count),
                                 fontFamily = NetzMonoFontFamily,
                                 fontSize = 11.sp,
                                 color = colors.neonMint,
@@ -239,9 +296,9 @@ fun StickerPackBottomSheet(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp)
+                    NetzHairlineDivider(color = colors.border.copy(alpha = 0.55f))
 
-                    // 4-column sticker grid
+                    // Сетка стикеров (4 колонки)
                     if (detail.stickers.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -250,7 +307,7 @@ fun StickerPackBottomSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "This sticker pack is empty",
+                                text = "В этом наборе пока нет стикеров",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textMuted,
                             )
@@ -268,7 +325,8 @@ fun StickerPackBottomSheet(
                             itemsIndexed(
                                 items = detail.stickers,
                                 key = { index, sticker -> "${detail.id}_${index}_${sticker.file.fileId}" },
-                            ) { _, sticker ->
+                            ) {
+                                _, sticker ->
                                 StickerPackGridItem(
                                     item = sticker,
                                     mediaRepository = mediaRepository,
@@ -292,9 +350,9 @@ fun StickerPackBottomSheet(
                         )
                     }
 
-                    HorizontalDivider(color = colors.border, thickness = 0.5.dp)
+                    NetzHairlineDivider(color = colors.border.copy(alpha = 0.55f))
 
-                    // Primary action button
+                    // Основная кнопка действия (Добавить / Удалить набор стикеров)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -316,9 +374,9 @@ fun StickerPackBottomSheet(
                                             if (packDetail?.id == detail.id) {
                                                 actionError = result.message.ifBlank {
                                                     if (targetInstalled) {
-                                                        "Failed to add sticker set"
+                                                        "Не удалось добавить набор стикеров"
                                                     } else {
-                                                        "Failed to remove sticker set"
+                                                        "Не удалось удалить набор стикеров"
                                                     }
                                                 }
                                             }
@@ -344,7 +402,8 @@ fun StickerPackBottomSheet(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .height(48.dp)
+                                    .netzPressScale(scale = 0.98f, enabled = !isUpdatingInstall),
                             ) {
                                 if (isUpdatingInstall) {
                                     CircularProgressIndicator(
@@ -355,12 +414,12 @@ fun StickerPackBottomSheet(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
+                                        contentDescription = "Удалить набор стикеров",
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Remove Sticker Set",
+                                        text = "Удалить набор стикеров",
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -378,7 +437,8 @@ fun StickerPackBottomSheet(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .height(48.dp)
+                                    .netzPressScale(scale = 0.98f, enabled = !isUpdatingInstall),
                             ) {
                                 if (isUpdatingInstall) {
                                     CircularProgressIndicator(
@@ -389,12 +449,12 @@ fun StickerPackBottomSheet(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
-                                        contentDescription = null,
+                                        contentDescription = "Добавить набор стикеров",
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Add Sticker Set",
+                                        text = "Добавить набор стикеров",
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -416,12 +476,13 @@ private fun StickerPackGridItem(
     val context = LocalContext.current
     val colors = NetzTheme.colors
 
-    // For TGS/WEBM never feed raw animated binary to Coil; only fetch raster thumbnails or WEBP.
+    // Для TGS/WEBM загружаем растровые миниатюры или WEBP, минуя сырые анимированные бинарники в Coil
     val previewTarget = when (item.format) {
         StickerFormat.WEBP -> item.thumbnail ?: item.file
         StickerFormat.WEBM, StickerFormat.TGS, StickerFormat.UNKNOWN -> item.thumbnail
     }
-    val fileState = previewTarget?.let { target ->
+    val fileState = previewTarget?.let {
+        target ->
         mediaRepository.observeFile(target.fileId).collectAsState(initial = target).value
     }
     val latestDownloaded by rememberUpdatedState(fileState?.isDownloaded == true)
@@ -451,7 +512,8 @@ private fun StickerPackGridItem(
     }
 
     val imageRequest = remember(context, localFile) {
-        localFile?.let { file ->
+        localFile?.let {
+            file ->
             ImageRequest.Builder(context)
                 .data(file)
                 .crossfade(true)
@@ -472,7 +534,9 @@ private fun StickerPackGridItem(
             .background(colors.surfaceElevated.copy(alpha = 0.7f))
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(onClick = onClick)
+                    Modifier
+                        .netzPressScale(scale = 0.92f)
+                        .clickable(onClick = onClick)
                 } else {
                     Modifier
                 },
@@ -483,9 +547,14 @@ private fun StickerPackGridItem(
         if (imageRequest != null) {
             AsyncImage(
                 model = imageRequest,
-                contentDescription = item.emoji.ifBlank { "Sticker" },
+                contentDescription = item.emoji.ifBlank { "Стикер" },
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
+            )
+        } else if (fileState?.isDownloading == true) {
+            NetzShimmerBox(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(8.dp),
             )
         } else {
             Text(

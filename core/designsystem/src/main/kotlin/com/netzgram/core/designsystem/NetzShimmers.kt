@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -53,6 +55,71 @@ fun rememberNetzShimmerBrush(): Brush {
         start = Offset(x = offset - 320f, y = 0f),
         end = Offset(x = offset, y = 260f),
     )
+}
+
+@Composable
+fun NetzShimmerBox(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(10.dp),
+) {
+    val brush = rememberNetzShimmerBrush()
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(brush),
+    )
+}
+
+@Composable
+fun NetzShimmerListPlaceholder(
+    itemCount: Int = 6,
+    showAvatar: Boolean = true,
+    avatarSize: Dp = 44.dp,
+    modifier: Modifier = Modifier,
+) {
+    val brush = rememberNetzShimmerBrush()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(itemCount) { index ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showAvatar) {
+                    Box(
+                        modifier = Modifier
+                            .size(avatarSize)
+                            .clip(CircleShape)
+                            .background(brush),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (index % 2 == 0) 0.52f else 0.66f)
+                            .height(13.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(brush),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (index % 3 == 0) 0.84f else 0.68f)
+                            .height(11.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(brush),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

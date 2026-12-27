@@ -224,7 +224,7 @@ class TdMappersWave7Test {
         assertEquals("", locationBody.title)
         assertEquals("", locationBody.address)
         assertEquals(0, locationBody.livePeriodSec)
-        assertEquals("📍 Location", locationBody.toPreviewText())
+        assertEquals("📍 Геопозиция", locationBody.toPreviewText())
 
         val tdVenue = TdApi.MessageVenue().apply {
             venue = TdApi.Venue().apply {
@@ -273,7 +273,7 @@ class TdMappersWave7Test {
         assertEquals(125, videoAnswered.durationSec)
         assertFalse(videoAnswered.isMissed)
         assertFalse(videoAnswered.isDeclined)
-        assertEquals("Video call (125s)", videoAnswered.toPreviewText())
+        assertEquals("Видеозвонок (125 с)", videoAnswered.toPreviewText())
 
         val missedVoice = TdApi.MessageCall().apply {
             isVideo = false
@@ -283,7 +283,7 @@ class TdMappersWave7Test {
         assertFalse(missedVoice.isVideo)
         assertTrue(missedVoice.isMissed)
         assertFalse(missedVoice.isDeclined)
-        assertEquals("Missed Voice call", missedVoice.toPreviewText())
+        assertEquals("Пропущенный звонок", missedVoice.toPreviewText())
 
         val declinedVideo = TdApi.MessageCall().apply {
             isVideo = true
@@ -293,28 +293,28 @@ class TdMappersWave7Test {
         assertTrue(declinedVideo.isVideo)
         assertFalse(declinedVideo.isMissed)
         assertTrue(declinedVideo.isDeclined)
-        assertEquals("Declined Video call", declinedVideo.toPreviewText())
+        assertEquals("Отклонённый видеозвонок", declinedVideo.toPreviewText())
 
         val plainVoice = TdApi.MessageCall().apply {
             isVideo = false
             duration = 0
             discardReason = null
         }.toDomainBody() as MessageBody.Call
-        assertEquals("Voice call", plainVoice.toPreviewText())
+        assertEquals("Звонок", plainVoice.toPreviewText())
     }
 
     @Test
     fun testServiceMessagesMappingAndPreviewText() {
         val cases = listOf(
-            TdApi.MessageChatAddMembers() to Triple("Members joined", "join", null),
-            TdApi.MessageChatDeleteMember() to Triple("Member left", "leave", null),
-            TdApi.MessageChatChangeTitle().apply { title = "Netzgram Dev" } to Triple("Title changed to \"Netzgram Dev\"", "title", null),
-            TdApi.MessageChatChangePhoto() to Triple("Chat photo updated", "photo", null),
-            TdApi.MessagePinMessage().apply { messageId = 777L } to Triple("Pinned a message", "pin", 777L),
-            TdApi.MessageScreenshotTaken() to Triple("Screenshot taken", "screenshot", null),
-            TdApi.MessageChatJoinByLink() to Triple("Joined via invite link", "join", null),
-            TdApi.MessageChatJoinByRequest() to Triple("Join request approved", "join", null),
-            TdApi.MessageChatSetMessageAutoDeleteTime() to Triple("Auto-delete timer updated", "autodelete", null),
+            TdApi.MessageChatAddMembers() to Triple("Новые участники присоединились", "join", null),
+            TdApi.MessageChatDeleteMember() to Triple("Участник покинул чат", "leave", null),
+            TdApi.MessageChatChangeTitle().apply { title = "Netzgram Dev" } to Triple("Название изменено на «Netzgram Dev»", "title", null),
+            TdApi.MessageChatChangePhoto() to Triple("Фото чата обновлено", "photo", null),
+            TdApi.MessagePinMessage().apply { messageId = 777L } to Triple("Сообщение закреплено", "pin", 777L),
+            TdApi.MessageScreenshotTaken() to Triple("Сделан скриншот", "screenshot", null),
+            TdApi.MessageChatJoinByLink() to Triple("Вступил(а) по ссылке-приглашению", "join", null),
+            TdApi.MessageChatJoinByRequest() to Triple("Заявка на вступление одобрена", "join", null),
+            TdApi.MessageChatSetMessageAutoDeleteTime() to Triple("Таймер автоудаления обновлён", "autodelete", null),
         )
 
         for ((tdContent, expected) in cases) {

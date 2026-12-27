@@ -5,6 +5,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -62,6 +67,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +86,11 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageBody
@@ -91,7 +101,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Locale
 
 private val VideoCancelScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private val VIDEO_NOTE_SIZE = 216.dp
@@ -183,6 +192,12 @@ fun VideoNoteMessageContent(
         }
     }
 
+    val progressRingAlpha by animateFloatAsState(
+        targetValue = if (isPlayingInline && playbackProgress > 0f) 1f else 0f,
+        animationSpec = NetzMotion.SmoothFloatSpec,
+        label = "video_note_ring_alpha",
+    )
+
     Box(
         modifier = modifier.size(VIDEO_NOTE_SIZE),
         contentAlignment = Alignment.Center,
@@ -268,10 +283,15 @@ fun VideoNoteMessageContent(
                         },
                 )
 
-                if (isPaused) {
+                AnimatedVisibility(
+                    visible = isPaused,
+                    enter = NetzMotion.popEnter(),
+                    exit = NetzMotion.popExit(),
+                ) {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
+                            .netzPressScale(scale = 0.92f)
                             .clip(CircleShape)
                             .background(colors.obsidianBg.copy(alpha = 0.72f))
                             .clickable {
@@ -282,7 +302,7 @@ fun VideoNoteMessageContent(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Resume video message",
+                            contentDescription = "Продолжить видеосообщение",
                             tint = colors.neonMint,
                             modifier = Modifier.size(32.dp),
                         )
@@ -318,30 +338,27 @@ fun VideoNoteMessageContent(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    when {
-                        thumbImageRequest != null -> {
-                            AsyncImage(
-                                model = thumbImageRequest,
-                                contentDescription = "Video message",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        miniBitmap != null -> {
-                            Image(
-                                bitmap = miniBitmap,
-                                contentDescription = "Video message preview",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        else -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.surfaceElevated),
-                            )
-                        }
+                    if (miniBitmap != null) {
+                        Image(
+                            bitmap = miniBitmap,
+                            contentDescription = "Превью видеосообщения",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        NetzShimmerBox(
+                            modifier = Modifier.fillMaxSize(),
+                            shape = CircleShape,
+                        )
+                    }
+
+                    if (thumbImageRequest != null) {
+                        AsyncImage(
+                            model = thumbImageRequest,
+                            contentDescription = "Видеосообщение",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
 
                     Box(
@@ -350,59 +367,74 @@ fun VideoNoteMessageContent(
                             .background(Color.Black.copy(alpha = 0.22f)),
                     )
 
-                    if (videoFileState.isDownloading) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(colors.obsidianBg.copy(alpha = 0.85f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (videoFileState.totalSize > 0L) {
-                                CircularProgressIndicator(
-                                    progress = { videoFileState.progress },
-                                    color = colors.emerald,
-                                    trackColor = colors.surfaceHighlight,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            } else {
-                                CircularProgressIndicator(
-                                    color = colors.emerald,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(48.dp),
+                    AnimatedContent(
+                        targetState = videoFileState.isDownloading,
+                        transitionSpec = {
+                            (NetzMotion.popEnter() togetherWith NetzMotion.popExit())
+                                .using(SizeTransform(clip = false))
+                        },
+                        label = "video_note_action_state",
+                    ) { isDownloading ->
+                        if (isDownloading) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .netzPressScale(scale = 0.92f)
+                                    .clip(CircleShape)
+                                    .background(colors.obsidianBg.copy(alpha = 0.85f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (videoFileState.totalSize > 0L) {
+                                    CircularProgressIndicator(
+                                        progress = { videoFileState.progress },
+                                        color = colors.emerald,
+                                        trackColor = colors.surfaceHighlight,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        color = colors.emerald,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Отменить загрузку",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Cancel download",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(colors.emerald.copy(alpha = 0.92f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play video message",
-                                tint = Color(0xFF031A12),
-                                modifier = Modifier.size(34.dp),
-                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .netzPressScale(scale = 0.92f)
+                                    .clip(CircleShape)
+                                    .background(colors.emerald.copy(alpha = 0.92f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Воспроизвести видеосообщение",
+                                    tint = Color(0xFF031A12),
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (isPlayingInline && playbackProgress > 0f) {
+        if (progressRingAlpha > 0.01f) {
             val arcColor = colors.neonMint
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = progressRingAlpha },
+            ) {
                 val strokeWidth = 3.dp.toPx()
                 val inset = strokeWidth / 2f
                 drawArc(
@@ -425,7 +457,7 @@ fun VideoNoteMessageContent(
                 .padding(bottom = 10.dp),
         ) {
             Text(
-                text = formatVideoDuration(displayedDurationSec),
+                text = NetzRussianFormat.formatDurationSeconds(displayedDurationSec),
                 fontFamily = NetzMonoFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
@@ -434,12 +466,18 @@ fun VideoNoteMessageContent(
             )
         }
 
-        if (isPlayingInline) {
+        AnimatedVisibility(
+            visible = isPlayingInline,
+            enter = NetzMotion.popEnter(),
+            exit = NetzMotion.popExit(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 6.dp, bottom = 6.dp),
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 6.dp)
                     .size(34.dp)
+                    .netzPressScale(scale = 0.90f)
                     .clip(CircleShape)
                     .background(colors.obsidianBg.copy(alpha = 0.82f))
                     .border(1.dp, colors.emerald.copy(alpha = 0.5f), CircleShape)
@@ -448,7 +486,7 @@ fun VideoNoteMessageContent(
             ) {
                 Icon(
                     imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                    contentDescription = if (isMuted) "Unmute" else "Mute",
+                    contentDescription = if (isMuted) "Включить звук" else "Выключить звук",
                     tint = colors.neonMint,
                     modifier = Modifier.size(18.dp),
                 )
@@ -541,9 +579,9 @@ fun VideoMessageContent(
     }
 
     val badgeText = remember(video.durationSec, videoFileState.totalSize) {
-        val duration = formatVideoDuration(video.durationSec)
+        val duration = NetzRussianFormat.formatDurationSeconds(video.durationSec)
         if (videoFileState.totalSize > 0L) {
-            "$duration • ${MediaFileHelper.formatFileSize(videoFileState.totalSize)}"
+            "$duration • ${NetzRussianFormat.formatBytes(videoFileState.totalSize)}"
         } else {
             duration
         }
@@ -557,6 +595,7 @@ fun VideoMessageContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
+                .netzPressScale(scale = 0.98f)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable {
                     when {
@@ -580,30 +619,27 @@ fun VideoMessageContent(
                 },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    thumbImageRequest != null -> {
-                        AsyncImage(
-                            model = thumbImageRequest,
-                            contentDescription = video.caption.ifBlank { "Video attachment" },
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    miniBitmap != null -> {
-                        Image(
-                            bitmap = miniBitmap,
-                            contentDescription = video.caption.ifBlank { "Video preview" },
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    else -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.obsidianBg),
-                        )
-                    }
+                if (miniBitmap != null) {
+                    Image(
+                        bitmap = miniBitmap,
+                        contentDescription = video.caption.ifBlank { "Превью видео" },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    NetzShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+
+                if (thumbImageRequest != null) {
+                    AsyncImage(
+                        model = thumbImageRequest,
+                        contentDescription = video.caption.ifBlank { "Видеозапись" },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
 
                 Box(
@@ -616,51 +652,62 @@ fun VideoMessageContent(
                     modifier = Modifier.align(Alignment.Center),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (videoFileState.isDownloading) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(colors.obsidianBg.copy(alpha = 0.85f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (videoFileState.totalSize > 0L) {
-                                CircularProgressIndicator(
-                                    progress = { videoFileState.progress },
-                                    color = colors.emerald,
-                                    trackColor = colors.surfaceHighlight,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            } else {
-                                CircularProgressIndicator(
-                                    color = colors.emerald,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(48.dp),
+                    AnimatedContent(
+                        targetState = videoFileState.isDownloading,
+                        transitionSpec = {
+                            (NetzMotion.popEnter() togetherWith NetzMotion.popExit())
+                                .using(SizeTransform(clip = false))
+                        },
+                        label = "video_message_action_state",
+                    ) { isDownloading ->
+                        if (isDownloading) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .netzPressScale(scale = 0.92f)
+                                    .clip(CircleShape)
+                                    .background(colors.obsidianBg.copy(alpha = 0.85f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (videoFileState.totalSize > 0L) {
+                                    CircularProgressIndicator(
+                                        progress = { videoFileState.progress },
+                                        color = colors.emerald,
+                                        trackColor = colors.surfaceHighlight,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        color = colors.emerald,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Отменить загрузку",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Cancel download",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(colors.obsidianBg.copy(alpha = 0.82f))
-                                .border(1.25.dp, colors.emerald.copy(alpha = 0.7f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play video",
-                                tint = colors.neonMint,
-                                modifier = Modifier.size(32.dp),
-                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .netzPressScale(scale = 0.92f)
+                                    .clip(CircleShape)
+                                    .background(colors.obsidianBg.copy(alpha = 0.82f))
+                                    .border(1.25.dp, colors.emerald.copy(alpha = 0.7f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Воспроизвести видео",
+                                    tint = colors.neonMint,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -771,10 +818,13 @@ fun FullScreenVideoPlayerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.netzPressScale(scale = 0.90f),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close video",
+                        contentDescription = "Закрыть видео",
                         tint = Color.White,
                     )
                 }
@@ -786,10 +836,11 @@ fun FullScreenVideoPlayerDialog(
                             Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
                         }
                     },
+                    modifier = Modifier.netzPressScale(scale = 0.90f),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = "Share video",
+                        contentDescription = "Поделиться видео",
                         tint = colors.neonMint,
                     )
                 }
@@ -829,11 +880,4 @@ private fun decodeMiniThumbnail(bytes: ByteArray?): ImageBitmap? {
         }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     }.getOrNull()
-}
-
-private fun formatVideoDuration(durationSec: Int): String {
-    val safeSec = durationSec.coerceAtLeast(0)
-    val minutes = safeSec / 60
-    val seconds = safeSec % 60
-    return String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }

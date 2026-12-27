@@ -28,10 +28,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,7 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,12 +75,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
+import com.netzgram.core.designsystem.NetzShimmerBox
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
+import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.AppearanceSettings
 import com.netzgram.core.model.AutoCacheClearInterval
 import com.netzgram.core.model.CacheStats
@@ -81,8 +99,6 @@ import com.netzgram.core.model.EmeraldAccent
 import com.netzgram.core.model.StorageCategoryStat
 import com.netzgram.core.model.StorageStats
 import java.util.Locale
-import kotlin.math.ln
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -128,48 +144,54 @@ fun AppearanceScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.obsidianBg,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Appearance",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.textPrimary,
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Оформление",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.obsidianBg,
-                    titleContentColor = colors.textPrimary,
-                ),
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.netzPressScale(scale = 0.9f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Назад",
+                                tint = colors.textPrimary,
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = netzTranslucentBarColor(alpha = 0.92f),
+                        titleContentColor = colors.textPrimary,
+                    ),
+                )
+                NetzHairlineDivider()
+            }
         },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item(key = "preview") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Live Preview")
+                    AppearanceSectionHeader(text = "Предпросмотр")
                     MessageBubblePreviewCard(appearance = previewAppearance)
                 }
             }
 
             item(key = "theme") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Base Theme")
+                    AppearanceSectionHeader(text = "Базовая тема")
                     ThemeModeSelector(
                         useTrueAmoled = appearance.useTrueAmoledBlack,
                         onSelect = onUpdateThemeAmoled,
@@ -179,7 +201,7 @@ fun AppearanceScreen(
 
             item(key = "accent") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Accent Color")
+                    AppearanceSectionHeader(text = "Акцентный цвет")
                     AppearanceCard {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -199,7 +221,7 @@ fun AppearanceScreen(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Active: ${appearance.accent.displayName}",
+                                text = "Выбран: ${localizedAccentName(appearance.accent)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                             )
@@ -210,11 +232,11 @@ fun AppearanceScreen(
 
             item(key = "sliders") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Geometry & Scale")
+                    AppearanceSectionHeader(text = "Размеры и геометрия")
                     AppearanceCard {
                         Column(modifier = Modifier.padding(16.dp)) {
                             AppearanceSliderRow(
-                                label = "Bubble Corner Radius",
+                                label = "Скругление сообщений",
                                 valueText = "${sliderRadius.roundToInt()} dp",
                                 value = sliderRadius,
                                 valueRange = SettingsViewModel.MIN_BUBBLE_RADIUS_DP.toFloat()..SettingsViewModel.MAX_BUBBLE_RADIUS_DP.toFloat(),
@@ -225,13 +247,10 @@ fun AppearanceScreen(
                                 },
                             )
 
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colors.border.copy(alpha = 0.6f),
-                            )
+                            NetzHairlineDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                             AppearanceSliderRow(
-                                label = "Font Scale",
+                                label = "Масштаб текста",
                                 valueText = "${(sliderFontScale * 100f).roundToInt()}%",
                                 value = sliderFontScale,
                                 valueRange = SettingsViewModel.MIN_FONT_SCALE..SettingsViewModel.MAX_FONT_SCALE,
@@ -245,13 +264,10 @@ fun AppearanceScreen(
                                 },
                             )
 
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colors.border.copy(alpha = 0.6f),
-                            )
+                            NetzHairlineDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                             AppearanceSliderRow(
-                                label = "Sticker Size",
+                                label = "Размер стикеров",
                                 valueText = "${sliderStickerSize.roundToInt()} dp",
                                 value = sliderStickerSize,
                                 valueRange = SettingsViewModel.MIN_STICKER_SIZE_DP.toFloat()..SettingsViewModel.MAX_STICKER_SIZE_DP.toFloat(),
@@ -271,11 +287,11 @@ fun AppearanceScreen(
 
             item(key = "double_tap") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Double-Tap Message Action")
+                    AppearanceSectionHeader(text = "Двойное нажатие на сообщение")
                     AppearanceCard {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Choose what happens when you double-tap a message bubble.",
+                                text = "Выберите действие при двойном нажатии на пузырь сообщения.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                             )
@@ -290,9 +306,10 @@ fun AppearanceScreen(
                                     FilterChip(
                                         selected = isSelected,
                                         onClick = { onUpdateDoubleTapAction(action) },
+                                        modifier = Modifier.netzPressScale(scale = 0.95f),
                                         label = {
                                             Text(
-                                                text = action.displayName,
+                                                text = localizedDoubleTapName(action),
                                                 style = MaterialTheme.typography.labelMedium,
                                             )
                                         },
@@ -330,40 +347,50 @@ fun AppearanceScreen(
 
             item(key = "toggles") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Chat Behavior & Display")
+                    AppearanceSectionHeader(text = "Отображение и поведение чатов")
                     AppearanceCard {
                         Column {
                             AppearanceSwitchRow(
-                                title = "Show Time with Seconds",
-                                subtitle = "Display HH:mm:ss timestamps on messages",
+                                icon = Icons.Rounded.DateRange,
+                                iconTint = Color(0xFF10B981),
+                                title = "Время с секундами",
+                                subtitle = "Показывать формат ЧЧ:ММ:СС на сообщениях",
                                 checked = appearance.showTimeWithSeconds,
                                 onCheckedChange = onUpdateShowSeconds,
                             )
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                            NetzHairlineDivider(modifier = Modifier.padding(start = 66.dp))
                             AppearanceSwitchRow(
-                                title = "Hide Phone Number",
-                                subtitle = "Mask your phone number in Settings and drawers",
+                                icon = Icons.Rounded.Lock,
+                                iconTint = Color(0xFF06B6D4),
+                                title = "Скрывать номер телефона",
+                                subtitle = "Маскировать ваш номер в настройках и боковом меню",
                                 checked = appearance.hidePhoneNumber,
                                 onCheckedChange = onUpdateHidePhone,
                             )
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                            NetzHairlineDivider(modifier = Modifier.padding(start = 66.dp))
                             AppearanceSwitchRow(
-                                title = "Disable Next Voice Autoplay",
-                                subtitle = "Stop voice messages from automatically queuing",
+                                icon = Icons.Rounded.PlayArrow,
+                                iconTint = Color(0xFFF59E0B),
+                                title = "Без автовоспроизведения голосовых",
+                                subtitle = "Не запускать следующее голосовое сообщение подряд",
                                 checked = appearance.disableNextVoiceAutoplay,
                                 onCheckedChange = onUpdateDisableVoiceAutoplay,
                             )
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                            NetzHairlineDivider(modifier = Modifier.padding(start = 66.dp))
                             AppearanceSwitchRow(
-                                title = "Compact Message Menu",
-                                subtitle = "Use tighter spacing inside message action sheets",
+                                icon = Icons.Rounded.Menu,
+                                iconTint = Color(0xFF8B5CF6),
+                                title = "Компактное меню сообщений",
+                                subtitle = "Уменьшенные отступы в панели действий",
                                 checked = appearance.compactMessageMenu,
                                 onCheckedChange = onUpdateCompactMenu,
                             )
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                            NetzHairlineDivider(modifier = Modifier.padding(start = 66.dp))
                             AppearanceSwitchRow(
-                                title = "Auto-Translate Chats",
-                                subtitle = "Offer instant translation bar inside foreign chats",
+                                icon = Icons.Rounded.Email,
+                                iconTint = Color(0xFF14B8A6),
+                                title = "Автоперевод",
+                                subtitle = "Предлагать мгновенный перевод сообщений в чатах",
                                 checked = appearance.autoTranslateChats,
                                 onCheckedChange = onUpdateAutoTranslate,
                             )
@@ -373,7 +400,7 @@ fun AppearanceScreen(
             }
 
             item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
@@ -403,14 +430,14 @@ private fun MessageBubblePreviewCard(appearance: AppearanceSettings) {
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.obsidianBg,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.7f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.surface.copy(alpha = 0.55f))
+                .background(colors.surface.copy(alpha = 0.58f))
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -421,11 +448,11 @@ private fun MessageBubblePreviewCard(appearance: AppearanceSettings) {
                 Surface(
                     shape = incomingShape,
                     color = colors.incomingBubble,
-                    border = BorderStroke(1.dp, colors.incomingBubbleBorder),
+                    border = BorderStroke(0.5.dp, colors.incomingBubbleBorder),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(
-                            text = "New emerald theme looks sharp!",
+                            text = "Новое оформление выглядит отлично!",
                             color = colors.textPrimary,
                             fontSize = (14f * appearance.fontScale).sp,
                             lineHeight = (19f * appearance.fontScale).sp,
@@ -448,11 +475,11 @@ private fun MessageBubblePreviewCard(appearance: AppearanceSettings) {
                 Surface(
                     shape = outgoingShape,
                     color = colors.outgoingBubble,
-                    border = BorderStroke(1.dp, colors.outgoingBubbleBorder),
+                    border = BorderStroke(0.5.dp, colors.outgoingBubbleBorder),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(
-                            text = "Thanks — corner radius ${appearance.bubbleCornerRadiusDp}dp.",
+                            text = "Спасибо — скругление ${appearance.bubbleCornerRadiusDp} dp.",
                             color = colors.textPrimary,
                             fontSize = (14f * appearance.fontScale).sp,
                             lineHeight = (19f * appearance.fontScale).sp,
@@ -479,27 +506,31 @@ private fun MessageBubblePreviewCard(appearance: AppearanceSettings) {
                 }
             }
 
+            NetzHairlineDivider(modifier = Modifier.padding(vertical = 2.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Sticker preview (${appearance.stickerSizeDp} dp)",
+                    text = "Размер стикера (${appearance.stickerSizeDp} dp)",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
                 Box(
                     modifier = Modifier
                         .size(previewStickerSize)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(colors.emeraldSubtle)
-                        .border(1.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        .border(0.5.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "\u2728",
-                        fontSize = (18f + stickerFraction * 10f).sp,
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = colors.neonMint,
+                        modifier = Modifier.size((20f + stickerFraction * 12f).dp),
                     )
                 }
             }
@@ -513,37 +544,38 @@ private fun ThemeModeSelector(
     onSelect: (Boolean) -> Unit,
 ) {
     val colors = NetzTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ThemeOptionCard(
-            modifier = Modifier.weight(1f),
-            title = "Netz Emerald Dark",
-            subtitle = "Deep obsidian slate",
-            previewBg = Color(0xFF0B0F0E),
-            previewSurface = Color(0xFF171E1B),
-            selected = !useTrueAmoled,
-            onClick = { onSelect(false) },
-        )
-        ThemeOptionCard(
-            modifier = Modifier.weight(1f),
-            title = "AMOLED Pure Black",
-            subtitle = "True #000000 OLED",
-            previewBg = Color(0xFF000000),
-            previewSurface = Color(0xFF0F1512),
-            selected = useTrueAmoled,
-            onClick = { onSelect(true) },
-        )
-    }
-    if (useTrueAmoled) {
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = "True black saves battery on OLED displays.",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textMuted,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemeOptionCard(
+                modifier = Modifier.weight(1f),
+                title = "Тёмная",
+                subtitle = "Глубокий графит",
+                previewBg = Color(0xFF0B0F0E),
+                previewSurface = Color(0xFF171E1B),
+                selected = !useTrueAmoled,
+                onClick = { onSelect(false) },
+            )
+            ThemeOptionCard(
+                modifier = Modifier.weight(1f),
+                title = "AMOLED",
+                subtitle = "Чистый #000000",
+                previewBg = Color(0xFF000000),
+                previewSurface = Color(0xFF0F1512),
+                selected = useTrueAmoled,
+                onClick = { onSelect(true) },
+            )
+        }
+        if (useTrueAmoled) {
+            Text(
+                text = "Настоящий чёрный цвет экономит заряд на OLED-экранах.",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 
@@ -559,26 +591,27 @@ private fun ThemeOptionCard(
 ) {
     val colors = NetzTheme.colors
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.emerald else colors.border,
+        targetValue = if (selected) colors.emerald else colors.border.copy(alpha = 0.7f),
         animationSpec = tween(180),
         label = "theme_border",
     )
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .netzPressScale(scale = 0.96f)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (selected) 1.5.dp else 0.5.dp, borderColor),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(previewBg)
-                    .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .border(0.5.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(11.dp))
                     .padding(8.dp),
             ) {
                 Row(
@@ -664,11 +697,12 @@ private fun AccentSwatch(
     val colors = NetzTheme.colors
     val primaryColor = Color(accent.primaryHex)
     val glowColor = Color(accent.glowHex)
-    val shortLabel = accent.displayName.substringBefore(" ")
+    val shortLabel = localizedAccentName(accent).substringBefore(" ")
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .netzPressScale(scale = 0.92f)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -691,7 +725,7 @@ private fun AccentSwatch(
             if (selected) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = accent.displayName,
+                    contentDescription = localizedAccentName(accent),
                     tint = Color(0xFF031A12),
                     modifier = Modifier.size(20.dp),
                 )
@@ -757,20 +791,36 @@ private fun AppearanceSliderRow(
 
 @Composable
 private fun AppearanceSwitchRow(
+    icon: ImageVector,
+    iconTint: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val toggle: (Boolean) -> Unit = { newValue ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onCheckedChange(newValue)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .netzPressScale(scale = 0.985f, haptic = false)
+            .clickable { toggle(!checked) }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        NetzSquircleIcon(
+            icon = icon,
+            tint = iconTint,
+            size = 36.dp,
+            iconSize = 19.dp,
+            cornerRadius = 11.dp,
+        )
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -788,7 +838,7 @@ private fun AppearanceSwitchRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = toggle,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color(0xFF031A12),
                 checkedTrackColor = colors.emerald,
@@ -851,59 +901,69 @@ fun StorageScreen(
             }
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Storage & Cache",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.textPrimary,
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Данные и память",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                },
-                actions = {
-                    if (isLoading) {
-                        Box(
-                            modifier = Modifier.padding(end = 14.dp),
-                            contentAlignment = Alignment.Center,
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.netzPressScale(scale = 0.9f),
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.emerald,
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = onRefresh, enabled = !isClearing) {
                             Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh storage stats",
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Назад",
                                 tint = colors.textPrimary,
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.obsidianBg,
-                    titleContentColor = colors.textPrimary,
-                ),
-            )
+                    },
+                    actions = {
+                        if (isLoading) {
+                            Box(
+                                modifier = Modifier.padding(end = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.emerald,
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = onRefresh,
+                                enabled = !isClearing,
+                                modifier = Modifier.netzPressScale(scale = 0.9f, enabled = !isClearing),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Обновить статистику",
+                                    tint = colors.textPrimary,
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = netzTranslucentBarColor(alpha = 0.92f),
+                        titleContentColor = colors.textPrimary,
+                    ),
+                )
+                NetzHairlineDivider()
+            }
         },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (!errorMessage.isNullOrBlank()) {
                 item(key = "storage_error") {
@@ -920,6 +980,7 @@ fun StorageScreen(
                     totalBytes = totalWithCoilBytes,
                     totalFileCount = storageStats.totalFileCount,
                     cacheStats = cacheStats,
+                    isLoading = isLoading,
                     isClearing = isClearing,
                     onClearCache = { showConfirmClearDialog = true },
                 )
@@ -927,50 +988,78 @@ fun StorageScreen(
 
             item(key = "breakdown") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Storage Breakdown")
+                    AppearanceSectionHeader(text = "Распределение памяти")
                     AppearanceCard {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            normalizedCategories.forEachIndexed { index, category ->
-                                StorageCategoryBarRow(
-                                    category = category,
-                                    totalBytes = storageStats.totalSizeBytes.coerceAtLeast(1L),
-                                    maxBytes = maxCategoryBytes,
-                                    barColor = storageCategoryColor(category.category),
-                                )
-                                if (index < normalizedCategories.lastIndex) {
-                                    Spacer(modifier = Modifier.height(14.dp))
+                            if (isLoading && storageStats.totalSizeBytes == 0L) {
+                                repeat(5) { idx ->
+                                    StorageCategoryShimmerRow()
+                                    if (idx < 4) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                    }
+                                }
+                            } else {
+                                normalizedCategories.forEachIndexed { index, category ->
+                                    StorageCategoryBarRow(
+                                        category = category,
+                                        totalBytes = storageStats.totalSizeBytes.coerceAtLeast(1L),
+                                        maxBytes = maxCategoryBytes,
+                                        barColor = storageCategoryColor(category.category),
+                                    )
+                                    if (index < normalizedCategories.lastIndex) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                    }
                                 }
                             }
 
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 14.dp),
-                                color = colors.border.copy(alpha = 0.7f),
-                            )
+                            NetzHairlineDivider(modifier = Modifier.padding(vertical = 14.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Coil Disk Cache",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textPrimary,
-                                        fontWeight = FontWeight.Medium,
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NetzSquircleIcon(
+                                        icon = Icons.Rounded.Build,
+                                        tint = colors.neonMint,
+                                        size = 34.dp,
+                                        iconSize = 18.dp,
+                                        cornerRadius = 10.dp,
                                     )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Дисковый кэш Coil",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = "Аватары и миниатюры изображений",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textMuted,
+                                        )
+                                    }
+                                }
+                                if (isLoading && storageStats.coilCacheBytes == 0L) {
+                                    NetzShimmerBox(
+                                        modifier = Modifier
+                                            .width(60.dp)
+                                            .height(16.dp),
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                } else {
                                     Text(
-                                        text = "Avatars & decoded image thumbnails",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textMuted,
+                                        text = NetzRussianFormat.formatBytes(storageStats.coilCacheBytes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.neonMint,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
-                                Text(
-                                    text = formatStorageBytes(storageStats.coilCacheBytes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.neonMint,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
                             }
                         }
                     }
@@ -979,14 +1068,25 @@ fun StorageScreen(
 
             item(key = "auto_clear") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceSectionHeader(text = "Auto-Clear Cache TTL")
+                    AppearanceSectionHeader(text = "Автоочистка кэша")
                     AppearanceCard {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Automatically prune cached media files older than the selected duration.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NetzSquircleIcon(
+                                    icon = Icons.Rounded.Settings,
+                                    tint = Color(0xFFF59E0B),
+                                    size = 34.dp,
+                                    iconSize = 18.dp,
+                                    cornerRadius = 10.dp,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Автоматически удалять старые медиафайлы из кэша по истечении срока.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                             Spacer(modifier = Modifier.height(12.dp))
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -998,9 +1098,10 @@ fun StorageScreen(
                                     FilterChip(
                                         selected = isSelected,
                                         onClick = { onUpdateAutoCacheClear(interval) },
+                                        modifier = Modifier.netzPressScale(scale = 0.95f),
                                         label = {
                                             Text(
-                                                text = interval.displayName,
+                                                text = localizedAutoClearName(interval),
                                                 style = MaterialTheme.typography.labelMedium,
                                             )
                                         },
@@ -1037,7 +1138,7 @@ fun StorageScreen(
             }
 
             item(key = "storage_bottom_spacer") {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
@@ -1049,15 +1150,24 @@ fun StorageScreen(
             titleContentColor = colors.textPrimary,
             textContentColor = colors.textSecondary,
             shape = RoundedCornerShape(22.dp),
+            icon = {
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.Delete,
+                    tint = colors.emerald,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                    cornerRadius = 14.dp,
+                )
+            },
             title = {
                 Text(
-                    text = "Clear Local Cache?",
+                    text = "Очистить кэш?",
                     style = MaterialTheme.typography.titleLarge,
                 )
             },
             text = {
                 Text(
-                    text = "This removes ${formatStorageBytes(totalWithCoilBytes)} of cached media, avatars, and local database cache. Your cloud messages and Vault remain safe.",
+                    text = "Будет удалено ${NetzRussianFormat.formatBytes(totalWithCoilBytes)} локального кэша TDLib, медиафайлов и Coil. Сообщения в облаке и «Избранное» останутся в сохранности.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -1067,17 +1177,21 @@ fun StorageScreen(
                         showConfirmClearDialog = false
                         onClearCache()
                     },
+                    modifier = Modifier.netzPressScale(scale = 0.96f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.emerald,
                         contentColor = Color(0xFF031A12),
                     ),
                 ) {
-                    Text("Clear Cache")
+                    Text("Очистить кэш")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmClearDialog = false }) {
-                    Text("Cancel", color = colors.textSecondary)
+                TextButton(
+                    onClick = { showConfirmClearDialog = false },
+                    modifier = Modifier.netzPressScale(scale = 0.96f),
+                ) {
+                    Text("Отмена", color = colors.textSecondary)
                 }
             },
         )
@@ -1089,6 +1203,7 @@ private fun StorageSummaryCard(
     totalBytes: Long,
     totalFileCount: Int,
     cacheStats: CacheStats,
+    isLoading: Boolean,
     isClearing: Boolean,
     onClearCache: () -> Unit,
 ) {
@@ -1099,31 +1214,65 @@ private fun StorageSummaryCard(
                 .fillMaxWidth()
                 .padding(18.dp),
         ) {
-            Text(
-                text = "TOTAL LOCAL USAGE",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.emerald,
-                letterSpacing = 1.1.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = formatStorageBytes(totalBytes),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold,
+                    text = "ВСЕГО НА УСТРОЙСТВЕ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.emerald,
+                    letterSpacing = 1.0.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = "$totalFileCount ${if (totalFileCount == 1) "file" else "files"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.Info,
+                    tint = colors.emerald,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    cornerRadius = 9.dp,
                 )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            if (isLoading && totalBytes == 0L) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    NetzShimmerBox(
+                        modifier = Modifier
+                            .width(136.dp)
+                            .height(32.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    NetzShimmerBox(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(16.dp),
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = NetzRussianFormat.formatBytes(totalBytes),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = NetzRussianFormat.formatFiles(totalFileCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -1132,18 +1281,21 @@ private fun StorageSummaryCard(
             ) {
                 StorageStatChip(
                     modifier = Modifier.weight(1f),
-                    label = "Chats",
-                    value = cacheStats.cachedChatsCount.toString(),
+                    valueText = cacheStats.cachedChatsCount.toString(),
+                    subtitle = NetzRussianFormat.pluralize(cacheStats.cachedChatsCount, "чат", "чата", "чатов"),
+                    isLoading = isLoading && cacheStats.cachedChatsCount == 0,
                 )
                 StorageStatChip(
                     modifier = Modifier.weight(1f),
-                    label = "Messages",
-                    value = cacheStats.cachedMessagesCount.toString(),
+                    valueText = cacheStats.cachedMessagesCount.toString(),
+                    subtitle = NetzRussianFormat.pluralize(cacheStats.cachedMessagesCount, "сообщение", "сообщения", "сообщений"),
+                    isLoading = isLoading && cacheStats.cachedMessagesCount == 0,
                 )
                 StorageStatChip(
                     modifier = Modifier.weight(1f),
-                    label = "Users",
-                    value = cacheStats.cachedUsersCount.toString(),
+                    valueText = cacheStats.cachedUsersCount.toString(),
+                    subtitle = NetzRussianFormat.pluralize(cacheStats.cachedUsersCount, "контакт", "контакта", "контактов"),
+                    isLoading = isLoading && cacheStats.cachedUsersCount == 0,
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -1152,7 +1304,8 @@ private fun StorageSummaryCard(
                 enabled = !isClearing,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(48.dp)
+                    .netzPressScale(scale = 0.97f, enabled = !isClearing),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.emerald,
@@ -1169,7 +1322,7 @@ private fun StorageSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Clearing Cache...",
+                        text = "Очистка кэша…",
                         fontWeight = FontWeight.SemiBold,
                     )
                 } else {
@@ -1180,7 +1333,7 @@ private fun StorageSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Clear Cache",
+                        text = "Очистить кэш",
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1191,8 +1344,9 @@ private fun StorageSummaryCard(
 
 @Composable
 private fun StorageStatChip(
-    label: String,
-    value: String,
+    valueText: String,
+    subtitle: String,
+    isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
@@ -1200,24 +1354,73 @@ private fun StorageStatChip(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.7f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
-                fontWeight = FontWeight.SemiBold,
+            if (isLoading) {
+                NetzShimmerBox(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .height(16.dp),
+                    shape = RoundedCornerShape(5.dp),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                NetzShimmerBox(
+                    modifier = Modifier
+                        .width(46.dp)
+                        .height(10.dp),
+                    shape = RoundedCornerShape(4.dp),
+                )
+            } else {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageCategoryShimmerRow() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NetzShimmerBox(
+                modifier = Modifier
+                    .width(108.dp)
+                    .height(14.dp),
+                shape = RoundedCornerShape(6.dp),
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted,
+            NetzShimmerBox(
+                modifier = Modifier
+                    .width(74.dp)
+                    .height(12.dp),
+                shape = RoundedCornerShape(5.dp),
             )
         }
+        Spacer(modifier = Modifier.height(7.dp))
+        NetzShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp),
+            shape = RoundedCornerShape(4.dp),
+        )
     }
 }
 
@@ -1236,7 +1439,7 @@ private fun StorageCategoryBarRow(
     }
     val animatedFraction by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = tween(durationMillis = 320),
+        animationSpec = NetzMotion.SmoothFloatSpec,
         label = "storage_bar_${category.category}",
     )
     val sharePercent = if (category.sizeBytes <= 0L || totalBytes <= 0L) {
@@ -1273,7 +1476,7 @@ private fun StorageCategoryBarRow(
                 )
             }
             Text(
-                text = "${formatStorageBytes(category.sizeBytes)} \u00B7 $sharePercent%",
+                text = "${NetzRussianFormat.formatBytes(category.sizeBytes)} · $sharePercent%",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textSecondary,
             )
@@ -1300,11 +1503,11 @@ private fun StorageCategoryBarRow(
 @Composable
 private fun AppearanceSectionHeader(text: String) {
     Text(
-        text = text.uppercase(Locale.getDefault()),
+        text = text.uppercase(NetzRussianFormat.LOCALE_RU),
         style = MaterialTheme.typography.labelSmall,
         color = NetzTheme.colors.emerald,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 1.0.sp,
         modifier = Modifier.padding(start = 4.dp),
     )
 }
@@ -1314,21 +1517,70 @@ private fun AppearanceCard(content: @Composable () -> Unit) {
     val colors = NetzTheme.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.5.dp, colors.border.copy(alpha = 0.7f)),
         content = content,
     )
 }
 
+private fun localizedAccentName(accent: EmeraldAccent): String {
+    val key = accent.name.uppercase(Locale.ROOT)
+    val raw = accent.displayName.lowercase(Locale.ROOT)
+    return when {
+        key.contains("EMERALD") || raw.contains("emerald") -> "Изумруд"
+        key.contains("MINT") || raw.contains("mint") -> "Мята"
+        key.contains("TEAL") || raw.contains("teal") -> "Бирюза"
+        key.contains("CYAN") || raw.contains("cyan") -> "Циан"
+        key.contains("JADE") || raw.contains("jade") -> "Нефрит"
+        key.contains("LIME") || raw.contains("lime") -> "Лайм"
+        key.contains("FOREST") || raw.contains("forest") -> "Хвоя"
+        key.contains("NEON") || raw.contains("neon") -> "Неон"
+        key.contains("MATRIX") || raw.contains("matrix") -> "Матрица"
+        key.contains("AMBER") || key.contains("GOLD") || raw.contains("amber") -> "Янтарь"
+        key.contains("BLUE") || key.contains("AZURE") || raw.contains("blue") -> "Лазурь"
+        key.contains("VIOLET") || key.contains("PURPLE") || raw.contains("violet") -> "Аметист"
+        else -> accent.displayName
+    }
+}
+
+private fun localizedDoubleTapName(action: DoubleTapAction): String {
+    val key = action.name.uppercase(Locale.ROOT)
+    return when {
+        key.contains("NONE") -> "Нет"
+        key.contains("REPLY") -> "Ответить"
+        key.contains("REACT") -> "Реакция"
+        key.contains("FORWARD") -> "Переслать"
+        key.contains("COPY") -> "Копировать"
+        key.contains("EDIT") -> "Изменить"
+        key.contains("PIN") -> "Закрепить"
+        key.contains("SAVE") -> "В избранное"
+        key.contains("DELETE") -> "Удалить"
+        else -> action.displayName
+    }
+}
+
+private fun localizedAutoClearName(interval: AutoCacheClearInterval): String {
+    val key = interval.name.uppercase(Locale.ROOT)
+    return when {
+        key.contains("NEVER") || key.contains("OFF") -> "Никогда"
+        key.contains("ONE_DAY") || key == "DAY_1" || key == "DAY" || key == "DAYS_1" -> "1 день"
+        key.contains("THREE_DAYS") || key == "DAYS_3" -> "3 дня"
+        key.contains("TWO_WEEKS") || key == "DAYS_14" -> "2 недели"
+        key.contains("WEEK") || key == "DAYS_7" -> "1 неделя"
+        key.contains("MONTH") || key == "DAYS_30" -> "1 месяц"
+        else -> interval.displayName
+    }
+}
+
 private val DEFAULT_STORAGE_CATEGORIES = listOf(
-    "Photo",
-    "Video",
-    "Stickers",
-    "Documents",
-    "Voice",
-    "Audio",
-    "Other",
+    "Фото",
+    "Видео",
+    "Стикеры",
+    "Документы",
+    "Голосовые",
+    "Аудио",
+    "Другое",
 )
 
 private fun buildNormalizedStorageCategories(raw: List<StorageCategoryStat>): List<StorageCategoryStat> {
@@ -1352,36 +1604,24 @@ private fun buildNormalizedStorageCategories(raw: List<StorageCategoryStat>): Li
 }
 
 private fun canonicalCategoryName(raw: String): String {
-    val lower = raw.trim().lowercase(Locale.getDefault())
+    val lower = raw.trim().lowercase(Locale.ROOT)
     return when {
-        lower.contains("photo") || lower.contains("image") -> "Photo"
-        lower.contains("video") || lower.contains("animation") || lower.contains("gif") -> "Video"
-        lower.contains("sticker") -> "Stickers"
-        lower.contains("doc") || lower.contains("file") -> "Documents"
-        lower.contains("voice") -> "Voice"
-        lower.contains("audio") || lower.contains("music") -> "Audio"
-        else -> "Other"
+        lower.contains("photo") || lower.contains("image") || lower.contains("фото") -> "Фото"
+        lower.contains("video") || lower.contains("animation") || lower.contains("gif") || lower.contains("видео") -> "Видео"
+        lower.contains("sticker") || lower.contains("стикер") -> "Стикеры"
+        lower.contains("doc") || lower.contains("file") || lower.contains("документ") -> "Документы"
+        lower.contains("voice") || lower.contains("голосов") -> "Голосовые"
+        lower.contains("audio") || lower.contains("music") || lower.contains("аудио") -> "Аудио"
+        else -> "Другое"
     }
 }
 
 private fun storageCategoryColor(category: String): Color = when (category) {
-    "Photo" -> Color(0xFF10B981)
-    "Video" -> Color(0xFF06B6D4)
-    "Stickers" -> Color(0xFF8B5CF6)
-    "Documents" -> Color(0xFFF59E0B)
-    "Voice" -> Color(0xFF00E676)
-    "Audio" -> Color(0xFF14B8A6)
+    "Фото" -> Color(0xFF10B981)
+    "Видео" -> Color(0xFF06B6D4)
+    "Стикеры" -> Color(0xFF8B5CF6)
+    "Документы" -> Color(0xFFF59E0B)
+    "Голосовые" -> Color(0xFF00E676)
+    "Аудио" -> Color(0xFF14B8A6)
     else -> Color(0xFF64748B)
-}
-
-private fun formatStorageBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (ln(bytes.toDouble()) / ln(1024.0)).toInt().coerceIn(0, units.lastIndex)
-    val value = bytes / 1024.0.pow(digitGroups.toDouble())
-    return if (digitGroups == 0) {
-        "$bytes B"
-    } else {
-        String.format(Locale.US, "%.1f %s", value, units[digitGroups])
-    }
 }

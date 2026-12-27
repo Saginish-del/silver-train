@@ -385,7 +385,7 @@ class SettingsViewModelStorageAndAppearanceTest {
         assertEquals(listOf(168, 0), messageRepo.optimizeMaxAgeHistory)
         assertEquals(0L, viewModel.uiState.value.storageStats.coilCacheBytes)
         assertTrue(coilDir.listFiles().isNullOrEmpty())
-        assertEquals("Local cache cleared", viewModel.uiState.value.snackbarMessage)
+        assertEquals("Кэш очищен", viewModel.uiState.value.snackbarMessage)
     }
 
     @Test

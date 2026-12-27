@@ -2,11 +2,12 @@ package com.netzgram.feature.auth
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -66,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -77,13 +79,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netzgram.core.designsystem.NetzConnectionBanner
 import com.netzgram.core.designsystem.NetzErrorBanner
+import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzLogoMark
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
 import com.netzgram.core.designsystem.NetzOutlinedButton
 import com.netzgram.core.designsystem.NetzPrimaryButton
 import com.netzgram.core.designsystem.NetzSectionCard
+import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTextField
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.AuthState
 import com.netzgram.core.model.CodeDeliveryType
 
@@ -110,7 +116,7 @@ fun AuthScreen(
                 ),
             ),
     ) {
-        // Subtle ambient emerald radial glow at the top
+        // Мягкое изумрудное свечение в верхней части экрана
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,7 +168,7 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Fast, private Telegram client",
+                        text = "Быстрый и приватный клиент Telegram",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
@@ -180,8 +186,8 @@ fun AuthScreen(
 
                     AnimatedVisibility(
                         visible = !uiState.errorMessage.isNullOrBlank(),
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
+                        enter = NetzMotion.panelEnter(),
+                        exit = NetzMotion.panelExit(),
                     ) {
                         Column {
                             NetzErrorBanner(
@@ -197,11 +203,14 @@ fun AuthScreen(
                         transitionSpec = {
                             val forward = targetState.stepOrder() >= initialState.stepOrder()
                             val slideIn = slideInHorizontally(
-                                animationSpec = tween(280),
+                                animationSpec = NetzMotion.SmoothIntOffsetSpec,
                                 initialOffsetX = { width -> if (forward) width / 3 else -width / 3 },
-                            ) + fadeIn(animationSpec = tween(260))
+                            ) + fadeIn(animationSpec = tween(260)) + scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = NetzMotion.BouncyFloatSpec,
+                            )
                             val slideOut = slideOutHorizontally(
-                                animationSpec = tween(240),
+                                animationSpec = NetzMotion.SmoothIntOffsetSpec,
                                 targetOffsetX = { width -> if (forward) -width / 3 else width / 3 },
                             ) + fadeOut(animationSpec = tween(180))
                             slideIn togetherWith slideOut
@@ -267,8 +276,8 @@ fun AuthScreen(
                             }
                             is AuthState.Ready -> {
                                 StatusTransitionCard(
-                                    title = "Signed in",
-                                    subtitle = "Opening your chats…",
+                                    title = "Вход выполнен",
+                                    subtitle = "Открываем ваши чаты…",
                                     showRetry = false,
                                     isLoading = false,
                                     onRetry = viewModel::retryConnection,
@@ -276,8 +285,8 @@ fun AuthScreen(
                             }
                             is AuthState.LoggingOut -> {
                                 StatusTransitionCard(
-                                    title = "Signing out…",
-                                    subtitle = "Clearing local session state safely.",
+                                    title = "Выход из аккаунта…",
+                                    subtitle = "Безопасно очищаем локальную сессию.",
                                     showRetry = false,
                                     isLoading = false,
                                     onRetry = viewModel::retryConnection,
@@ -285,8 +294,8 @@ fun AuthScreen(
                             }
                             is AuthState.Closing -> {
                                 StatusTransitionCard(
-                                    title = "Closing session…",
-                                    subtitle = "Shutting down TDLib client.",
+                                    title = "Завершение сессии…",
+                                    subtitle = "Останавливаем клиент TDLib.",
                                     showRetry = false,
                                     isLoading = false,
                                     onRetry = viewModel::retryConnection,
@@ -294,8 +303,8 @@ fun AuthScreen(
                             }
                             is AuthState.Closed -> {
                                 StatusTransitionCard(
-                                    title = "Connection closed",
-                                    subtitle = "Tap retry to reconnect to Telegram servers.",
+                                    title = "Соединение закрыто",
+                                    subtitle = "Нажмите «Повторить», чтобы переподключиться к серверам Telegram.",
                                     showRetry = true,
                                     isLoading = uiState.isLoading,
                                     onRetry = viewModel::retryConnection,
@@ -303,8 +312,8 @@ fun AuthScreen(
                             }
                             is AuthState.Initializing -> {
                                 StatusTransitionCard(
-                                    title = "Connecting to Netzgram…",
-                                    subtitle = "Initializing encrypted TDLib session.",
+                                    title = "Подключение к Netzgram…",
+                                    subtitle = "Инициализируем зашифрованную сессию TDLib.",
                                     showRetry = true,
                                     isLoading = uiState.isLoading,
                                     onRetry = viewModel::retryConnection,
@@ -313,7 +322,13 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    NetzHairlineDivider(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +342,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "End-to-end TDLib session • Powered by Telegram API",
+                            text = "Защищённая сессия TDLib • На базе Telegram API",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                         )
@@ -358,11 +373,24 @@ private fun AuthStepProgressIndicator(
                 isCompleted -> colors.emerald
                 else -> colors.surfaceHighlight
             }
-            val width = if (isCurrent) 32.dp else 16.dp
+            val width by animateDpAsState(
+                targetValue = if (isCurrent) 32.dp else 16.dp,
+                animationSpec = NetzMotion.SmoothDpSpec,
+                label = "auth_step_width_$step",
+            )
+            val scale by animateFloatAsState(
+                targetValue = if (isCurrent) 1.05f else 1f,
+                animationSpec = NetzMotion.BouncyFloatSpec,
+                label = "auth_step_scale_$step",
+            )
             Box(
                 modifier = Modifier
                     .height(4.dp)
                     .width(width)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .clip(CircleShape)
                     .background(barColor),
             )
@@ -379,14 +407,14 @@ private fun PhoneNumberStep(
     onSubmit: () -> Unit,
 ) {
     NetzSectionCard(
-        title = "Sign in with phone",
-        subtitle = "Enter your international phone number including country code.",
+        title = "Вход по номеру телефона",
+        subtitle = "Укажите код страны и введите свой номер телефона.",
     ) {
         NetzTextField(
             value = phoneNumber,
             onValueChange = onPhoneChanged,
-            label = "Phone number",
-            placeholder = "+1 555 010 9988",
+            label = "Номер телефона",
+            placeholder = "+7 999 123-45-67",
             isError = phoneError != null,
             errorText = phoneError,
             leadingIcon = {
@@ -408,11 +436,13 @@ private fun PhoneNumberStep(
         Spacer(modifier = Modifier.height(16.dp))
 
         NetzPrimaryButton(
-            text = "Continue",
+            text = "Продолжить",
             onClick = onSubmit,
             isLoading = isLoading,
             leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(),
         )
     }
 }
@@ -433,38 +463,41 @@ private fun CodeVerificationStep(
 ) {
     val colors = NetzTheme.colors
     val (deliveryLabel, deliveryIcon) = when (state.deliveryType) {
-        CodeDeliveryType.TELEGRAM_MESSAGE -> "Sent to your Telegram app" to Icons.Rounded.MarkEmailRead
-        CodeDeliveryType.SMS -> "Sent via SMS" to Icons.Rounded.Sms
-        CodeDeliveryType.CALL -> "Incoming verification call" to Icons.Rounded.Call
-        CodeDeliveryType.FRAGMENT -> "Sent via Fragment" to Icons.Rounded.Security
-        CodeDeliveryType.OTHER -> "Verification code sent" to Icons.Rounded.MarkEmailRead
+        CodeDeliveryType.TELEGRAM_MESSAGE -> "Код отправлен в приложение Telegram" to Icons.Rounded.MarkEmailRead
+        CodeDeliveryType.SMS -> "Код отправлен по SMS" to Icons.Rounded.Sms
+        CodeDeliveryType.CALL -> "Ожидайте проверочный звонок" to Icons.Rounded.Call
+        CodeDeliveryType.FRAGMENT -> "Код отправлен через Fragment" to Icons.Rounded.Security
+        CodeDeliveryType.OTHER -> "Код подтверждения отправлен" to Icons.Rounded.MarkEmailRead
     }
 
     NetzSectionCard(
-        title = "Enter verification code",
+        title = "Введите код",
         subtitle = if (state.phoneNumber.isNotBlank()) {
-            "We sent a ${state.codeLength}-digit code to ${state.phoneNumber}"
+            "Мы отправили ${state.codeLength}-значный код на номер ${state.phoneNumber}"
         } else {
-            "Enter the ${state.codeLength}-digit code you received"
+            "Введите полученный ${state.codeLength}-значный код"
         },
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = colors.emeraldSubtle,
             border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.3f)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(scale = 0.985f, haptic = false),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = deliveryIcon,
-                    contentDescription = null,
+                NetzSquircleIcon(
+                    icon = deliveryIcon,
                     tint = colors.neonMint,
-                    modifier = Modifier.size(18.dp),
+                    size = 32.dp,
+                    iconSize = 17.dp,
+                    cornerRadius = 10.dp,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = deliveryLabel,
                     style = MaterialTheme.typography.labelMedium,
@@ -479,7 +512,7 @@ private fun CodeVerificationStep(
             OutlinedTextField(
                 value = code,
                 onValueChange = onCodeChanged,
-                label = { Text("${state.codeLength}-digit code") },
+                label = { Text("${state.codeLength}-значный код") },
                 placeholder = {
                     Text(
                         text = "•".repeat(state.codeLength.coerceIn(4, 8)),
@@ -534,21 +567,30 @@ private fun CodeVerificationStep(
         Spacer(modifier = Modifier.height(16.dp))
 
         NetzPrimaryButton(
-            text = "Verify Code",
+            text = "Подтвердить",
             onClick = onSubmit,
             isLoading = isLoading,
             leadingIcon = Icons.Rounded.CheckCircle,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(),
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NetzHairlineDivider()
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onEditPhone) {
+            TextButton(
+                onClick = onEditPhone,
+                modifier = Modifier.netzPressScale(scale = 0.95f),
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = null,
@@ -557,7 +599,7 @@ private fun CodeVerificationStep(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Change number",
+                    text = "Изменить номер",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textSecondary,
                 )
@@ -565,7 +607,7 @@ private fun CodeVerificationStep(
 
             if (resendSecondsRemaining > 0) {
                 Text(
-                    text = "Resend in ${formatTimer(resendSecondsRemaining)}",
+                    text = "Повторить через ${formatTimer(resendSecondsRemaining)}",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = NetzMonoFontFamily,
                         color = colors.textMuted,
@@ -575,6 +617,7 @@ private fun CodeVerificationStep(
                 TextButton(
                     onClick = onResend,
                     enabled = canResend,
+                    modifier = Modifier.netzPressScale(scale = 0.95f, enabled = canResend),
                 ) {
                     if (isResending) {
                         CircularProgressIndicator(
@@ -585,7 +628,7 @@ private fun CodeVerificationStep(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
-                        text = "Resend code",
+                        text = "Отправить повторно",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (canResend) colors.emerald else colors.textMuted,
                     )
@@ -608,29 +651,32 @@ private fun PasswordStep(
 ) {
     val colors = NetzTheme.colors
     NetzSectionCard(
-        title = "Two-Step Verification",
-        subtitle = "Your account is protected with an additional cloud password.",
+        title = "Облачный пароль",
+        subtitle = "Ваш аккаунт защищён двухэтапной аутентификацией.",
     ) {
         if (state.passwordHint.isNotBlank()) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceElevated,
                 border = BorderStroke(1.dp, colors.border),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .netzPressScale(scale = 0.985f, haptic = false),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Key,
-                        contentDescription = null,
+                    NetzSquircleIcon(
+                        icon = Icons.Rounded.Key,
                         tint = colors.emerald,
-                        modifier = Modifier.size(16.dp),
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        cornerRadius = 9.dp,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Hint: ${state.passwordHint}",
+                        text = "Подсказка: ${state.passwordHint}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -642,8 +688,8 @@ private fun PasswordStep(
         NetzTextField(
             value = password,
             onValueChange = onPasswordChanged,
-            label = "Cloud password",
-            placeholder = "Enter your password",
+            label = "Пароль",
+            placeholder = "Введите облачный пароль",
             isError = passwordError != null,
             errorText = passwordError,
             leadingIcon = {
@@ -662,9 +708,9 @@ private fun PasswordStep(
                             Icons.Rounded.Visibility
                         },
                         contentDescription = if (isPasswordVisible) {
-                            "Hide password"
+                            "Скрыть пароль"
                         } else {
-                            "Show password"
+                            "Показать пароль"
                         },
                         tint = colors.textSecondary,
                     )
@@ -687,7 +733,7 @@ private fun PasswordStep(
         if (state.hasRecoveryEmail && state.recoveryEmailPattern.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Recovery email: ${state.recoveryEmailPattern}",
+                text = "Резервная почта: ${state.recoveryEmailPattern}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
             )
@@ -696,11 +742,13 @@ private fun PasswordStep(
         Spacer(modifier = Modifier.height(16.dp))
 
         NetzPrimaryButton(
-            text = "Unlock Account",
+            text = "Войти",
             onClick = onSubmit,
             isLoading = isLoading,
             leadingIcon = Icons.Rounded.Lock,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(),
         )
     }
 }
@@ -718,14 +766,14 @@ private fun RegistrationStep(
 ) {
     val colors = NetzTheme.colors
     NetzSectionCard(
-        title = "Create your profile",
-        subtitle = "Enter your name to complete registration on Netzgram.",
+        title = "Ваш профиль",
+        subtitle = "Укажите имя, чтобы завершить регистрацию в Netzgram.",
     ) {
         NetzTextField(
             value = firstName,
             onValueChange = onFirstNameChanged,
-            label = "First name",
-            placeholder = "Alex",
+            label = "Имя",
+            placeholder = "Александр",
             isError = firstNameError != null,
             errorText = firstNameError,
             leadingIcon = {
@@ -746,8 +794,8 @@ private fun RegistrationStep(
         NetzTextField(
             value = lastName,
             onValueChange = onLastNameChanged,
-            label = "Last name (optional)",
-            placeholder = "Mercer",
+            label = "Фамилия (необязательно)",
+            placeholder = "Иванов",
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 imeAction = ImeAction.Done,
@@ -777,11 +825,13 @@ private fun RegistrationStep(
         Spacer(modifier = Modifier.height(16.dp))
 
         NetzPrimaryButton(
-            text = "Start Messaging",
+            text = "Начать общение",
             onClick = onSubmit,
             isLoading = isLoading,
             leadingIcon = Icons.Rounded.CheckCircle,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(),
         )
     }
 }
@@ -794,29 +844,32 @@ private fun MissingCredentialsCard(
 ) {
     val colors = NetzTheme.colors
     NetzSectionCard(
-        title = "API Credentials Required",
-        subtitle = "TDLib cannot connect without Telegram developer keys.",
+        title = "Требуются ключи API",
+        subtitle = "Для подключения TDLib необходимы ключи разработчика Telegram.",
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = colors.warning.copy(alpha = 0.12f),
             border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(scale = 0.985f, haptic = false),
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = null,
+                NetzSquircleIcon(
+                    icon = Icons.Rounded.WarningAmber,
                     tint = colors.warning,
-                    modifier = Modifier.size(20.dp),
+                    size = 32.dp,
+                    iconSize = 18.dp,
+                    cornerRadius = 10.dp,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = reason.ifBlank {
-                        "Please add TG_API_ID and TG_API_HASH to your local.properties file and rebuild the app."
+                        "Добавьте TG_API_ID и TG_API_HASH в файл local.properties и пересоберите приложение."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textPrimary,
@@ -845,11 +898,13 @@ private fun MissingCredentialsCard(
         Spacer(modifier = Modifier.height(16.dp))
 
         NetzOutlinedButton(
-            text = if (isLoading) "Checking…" else "Retry Initialization",
+            text = if (isLoading) "Проверка…" else "Повторить инициализацию",
             onClick = onRetry,
             enabled = !isLoading,
             leadingIcon = Icons.Rounded.Refresh,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .netzPressScale(enabled = !isLoading),
         )
     }
 }
@@ -893,11 +948,13 @@ private fun StatusTransitionCard(
             if (showRetry) {
                 Spacer(modifier = Modifier.height(18.dp))
                 NetzOutlinedButton(
-                    text = "Retry",
+                    text = "Повторить",
                     onClick = onRetry,
                     enabled = !isLoading,
                     leadingIcon = Icons.Rounded.Refresh,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .netzPressScale(enabled = !isLoading),
                 )
             }
         }

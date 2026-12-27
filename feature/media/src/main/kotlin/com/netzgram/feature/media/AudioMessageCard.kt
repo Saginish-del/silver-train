@@ -1,5 +1,16 @@
 package com.netzgram.feature.media
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,12 +59,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.netzgram.core.designsystem.NetzAudioEqualizer
 import com.netzgram.core.designsystem.NetzMonoFontFamily
+import com.netzgram.core.designsystem.NetzMotion
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageBody
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 private const val AUDIO_DOWNLOAD_PRIORITY = 28
@@ -90,12 +104,12 @@ fun AudioMessageContent(
     }
     val displayTitle = remember(audio.title, derivedFileName) {
         audio.title.trim().ifBlank {
-            derivedFileName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Audio Track"
+            derivedFileName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Аудиозапись"
         }
     }
     val displaySubtitle = remember(audio.performer, derivedFileName) {
         audio.performer.trim().ifBlank {
-            derivedFileName ?: "Audio file"
+            derivedFileName ?: "Аудиофайл"
         }
     }
 
@@ -145,23 +159,34 @@ fun AudioMessageContent(
     } else {
         audio.durationSec.coerceAtLeast(0) * 1000L
     }
-    val displayedProgress = when {
+    val targetProgress = when {
         isDragging && isActive -> dragProgress
         isActive -> playbackState.progress
         else -> 0f
-    }
+    }.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = if (isDragging) snap() else NetzMotion.SnappyFloatSpec,
+        label = "audio_seek_progress",
+    )
     val currentPositionMs = when {
         isDragging && isActive && totalDurationMs > 0L -> (dragProgress * totalDurationMs).toLong()
         isActive -> playbackState.positionMs
         else -> 0L
     }
 
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) colors.emerald.copy(alpha = 0.55f) else colors.border,
+        animationSpec = tween(durationMillis = 180),
+        label = "audio_card_border",
+    )
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceElevated,
         border = BorderStroke(
             width = if (isActive) 1.dp else 0.75.dp,
-            color = if (isActive) colors.emerald.copy(alpha = 0.55f) else colors.border,
+            color = borderColor,
         ),
         modifier = modifier.widthIn(min = 232.dp, max = 304.dp),
     ) {
@@ -171,10 +196,11 @@ fun AudioMessageContent(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Circular Play / Pause / Download button with progress ring
+            // Circular Play / Pause / Download button with progress ring and press scale
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    .netzPressScale(scale = 0.92f)
                     .clip(CircleShape)
                     .background(
                         if (localFile != null) colors.emerald else colors.emeraldSubtle,
@@ -203,8 +229,13 @@ fun AudioMessageContent(
             ) {
                 if (isDownloading) {
                     if (fileState.totalSize > 0L) {
+                        val animatedDownloadProgress by animateFloatAsState(
+                            targetValue = fileState.progress.coerceIn(0f, 1f),
+                            animationSpec = NetzMotion.SmoothFloatSpec,
+                            label = "audio_download_progress",
+                        )
                         CircularProgressIndicator(
-                            progress = { fileState.progress.coerceIn(0f, 1f) },
+                            progress = { animatedDownloadProgress },
                             color = colors.neonMint,
                             trackColor = colors.surfaceHighlight,
                             strokeWidth = 2.5.dp,
@@ -219,35 +250,73 @@ fun AudioMessageContent(
                     }
                 }
 
-                Icon(
-                    imageVector = when {
-                        isPlaying -> Icons.Rounded.Pause
-                        localFile != null -> Icons.Rounded.PlayArrow
-                        isDownloading -> Icons.Rounded.Close
-                        else -> Icons.Rounded.Download
+                val buttonState = when {
+                    isPlaying -> 0
+                    localFile != null -> 1
+                    isDownloading -> 2
+                    else -> 3
+                }
+                AnimatedContent(
+                    targetState = buttonState,
+                    transitionSpec = {
+                        (scaleIn(initialScale = 0.72f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                            fadeIn(animationSpec = tween(120))) togetherWith
+                            (scaleOut(targetScale = 0.72f, animationSpec = NetzMotion.SnappyFloatSpec) +
+                                fadeOut(animationSpec = tween(90)))
                     },
-                    contentDescription = when {
-                        isPlaying -> "Pause audio"
-                        localFile != null -> "Play audio"
-                        isDownloading -> "Cancel download"
-                        else -> "Download audio"
-                    },
-                    tint = if (localFile != null) colors.obsidianBg else colors.neonMint,
-                    modifier = Modifier.size(if (isDownloading) 18.dp else 22.dp),
-                )
+                    label = "audio_action_icon",
+                ) { state ->
+                    Icon(
+                        imageVector = when (state) {
+                            0 -> Icons.Rounded.Pause
+                            1 -> Icons.Rounded.PlayArrow
+                            2 -> Icons.Rounded.Close
+                            else -> Icons.Rounded.Download
+                        },
+                        contentDescription = when (state) {
+                            0 -> "Пауза"
+                            1 -> "Воспроизвести"
+                            2 -> "Отменить загрузку"
+                            else -> "Скачать аудио"
+                        },
+                        tint = if (localFile != null) colors.obsidianBg else colors.neonMint,
+                        modifier = Modifier.size(if (state == 2) 18.dp else 22.dp),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AnimatedVisibility(
+                        visible = isActive,
+                        enter = fadeIn(animationSpec = tween(150)) +
+                            scaleIn(initialScale = 0.7f, animationSpec = NetzMotion.SnappyFloatSpec),
+                        exit = fadeOut(animationSpec = tween(120)) +
+                            scaleOut(targetScale = 0.7f, animationSpec = NetzMotion.SnappyFloatSpec),
+                    ) {
+                        NetzAudioEqualizer(
+                            isPlaying = isPlaying,
+                            color = colors.neonMint,
+                            barWidth = 2.5.dp,
+                            maxHeight = 13.dp,
+                        )
+                    }
+                }
                 Text(
                     text = displaySubtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -307,7 +376,7 @@ fun AudioMessageContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(displayedProgress.coerceIn(0f, 1f))
+                                .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
                                 .background(colors.neonMint),
                         )
                     }
@@ -318,10 +387,12 @@ fun AudioMessageContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val currentSec = (currentPositionMs / 1000L).toInt()
+                    val totalSec = (totalDurationMs / 1000L).toInt()
                     val timeLabel = when {
                         isActive && totalDurationMs > 0L ->
-                            "${formatDurationMs(currentPositionMs)} / ${formatDurationMs(totalDurationMs)}"
-                        totalDurationMs > 0L -> formatDurationMs(totalDurationMs)
+                            "${NetzRussianFormat.formatDurationSeconds(currentSec)} / ${NetzRussianFormat.formatDurationSeconds(totalSec)}"
+                        totalDurationMs > 0L -> NetzRussianFormat.formatDurationSeconds(totalSec)
                         else -> "--:--"
                     }
                     Text(
@@ -337,7 +408,7 @@ fun AudioMessageContent(
                         isDownloading && fileState.totalSize > 0L -> {
                             "${(fileState.progress.coerceIn(0f, 1f) * 100f).toInt()}%"
                         }
-                        localFile == null && fileState.totalSize > 0L -> formatAudioFileSize(fileState.totalSize)
+                        localFile == null && fileState.totalSize > 0L -> NetzRussianFormat.formatBytes(fileState.totalSize)
                         else -> null
                     }
                     if (!statusOrSize.isNullOrBlank()) {
@@ -358,16 +429,5 @@ fun AudioMessageContent(
                 }
             }
         }
-    }
-}
-
-private fun formatAudioFileSize(bytes: Long): String {
-    if (bytes <= 0L) return ""
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    return when {
-        mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
-        kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
-        else -> "$bytes B"
     }
 }

@@ -103,7 +103,7 @@ object VoicePlayerManager {
                     positionMs = 0L,
                     durationMs = fallbackDurationSec.coerceAtLeast(0) * 1000L,
                     speed = current.speed,
-                    errorMessage = "Audio file is unavailable or corrupted",
+                    errorMessage = "Аудиофайл недоступен или поврежден",
                 )
                 return
             }
@@ -151,7 +151,7 @@ object VoicePlayerManager {
                                 positionMs = 0L,
                                 durationMs = previous.durationMs,
                                 speed = previous.speed,
-                                errorMessage = "Playback error ($what/$extra)",
+                                errorMessage = "Ошибка воспроизведения ($what/$extra)",
                             )
                         }
                     }
@@ -192,7 +192,7 @@ object VoicePlayerManager {
                     positionMs = 0L,
                     durationMs = fallbackDurationSec.coerceAtLeast(0) * 1000L,
                     speed = current.speed,
-                    errorMessage = t.message?.takeIf { it.isNotBlank() } ?: "Unable to play voice message",
+                    errorMessage = t.message?.takeIf { it.isNotBlank() } ?: "Не удалось воспроизвести голосовое сообщение",
                 )
             }
         }
@@ -266,7 +266,7 @@ object VoicePlayerManager {
             releasePlayerLocked()
             _state.value = current.copy(
                 isPlaying = false,
-                errorMessage = t.message?.takeIf { it.isNotBlank() } ?: "Unable to resume playback",
+                errorMessage = t.message?.takeIf { it.isNotBlank() } ?: "Не удалось возобновить воспроизведение",
             )
         }
     }
@@ -384,7 +384,7 @@ class VoiceRecorderManager(private val context: Context) {
 
             val dir = File(context.cacheDir, RECORDINGS_DIR)
             if (!dir.exists() && !dir.mkdirs()) {
-                val message = "Unable to create voice recording directory"
+                val message = "Не удалось создать директорию для голосовой записи"
                 _state.value = VoiceRecordingState(errorMessage = message)
                 return AppResult.Error(message = message)
             }
@@ -431,7 +431,7 @@ class VoiceRecorderManager(private val context: Context) {
                 runCatching { targetFile.delete() }
                 recorder = null
                 outputFile = null
-                val message = t.message?.takeIf { it.isNotBlank() } ?: "Failed to start voice recording"
+                val message = t.message?.takeIf { it.isNotBlank() } ?: "Не удалось начать запись голоса"
                 _state.value = VoiceRecordingState(errorMessage = message)
                 return AppResult.Error(message = message, cause = t)
             }
@@ -444,7 +444,7 @@ class VoiceRecorderManager(private val context: Context) {
             val file = outputFile
             if (activeRecorder == null || file == null) {
                 _state.value = VoiceRecordingState()
-                return AppResult.Error(message = "No active recording")
+                return AppResult.Error(message = "Нет активной записи")
             }
 
             stopSamplingLocked()
@@ -466,7 +466,7 @@ class VoiceRecorderManager(private val context: Context) {
 
             if (stopFailed || elapsedMs < MIN_RECORDING_MS || !file.exists() || file.length() <= 0L) {
                 runCatching { file.delete() }
-                val error = "Recording too short"
+                val error = "Запись слишком короткая"
                 _state.value = VoiceRecordingState(errorMessage = error)
                 return AppResult.Error(message = error)
             }

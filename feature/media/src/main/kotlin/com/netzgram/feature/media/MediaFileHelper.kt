@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.MediaType
 import com.netzgram.core.model.PendingAttachment
@@ -66,7 +67,7 @@ object MediaFileHelper {
 
             var copiedBytes = 0L
             val inputStream = contentResolver.openInputStream(uri)
-                ?: return@withContext AppResult.Error(message = "Unable to open selected file")
+                ?: return@withContext AppResult.Error(message = "Не удалось открыть выбранный файл")
 
             inputStream.use { input ->
                 FileOutputStream(destFile).use { output ->
@@ -83,7 +84,7 @@ object MediaFileHelper {
 
             if (!destFile.exists() || destFile.length() == 0L && copiedBytes == 0L) {
                 destFile.delete()
-                return@withContext AppResult.Error(message = "Selected file is empty")
+                return@withContext AppResult.Error(message = "Выбранный файл пуст")
             }
 
             val finalSize = when {
@@ -117,7 +118,7 @@ object MediaFileHelper {
         } catch (t: Throwable) {
             runCatching { destFile?.delete() }
             AppResult.Error(
-                message = t.message ?: "Failed to prepare attachment",
+                message = t.message ?: "Не удалось подготовить вложение",
                 cause = t,
             )
         }
@@ -130,7 +131,7 @@ object MediaFileHelper {
     ): AppResult<Unit> {
         val file = File(localPath)
         if (!file.exists() || !file.canRead()) {
-            return AppResult.Error(message = "File is missing or no longer accessible")
+            return AppResult.Error(message = "Файл отсутствует или более недоступен")
         }
 
         return try {
@@ -151,12 +152,12 @@ object MediaFileHelper {
             AppResult.Success(Unit)
         } catch (e: ActivityNotFoundException) {
             AppResult.Error(
-                message = "No installed app can open this file type",
+                message = "Нет установленных приложений для открытия этого типа файлов",
                 cause = e,
             )
         } catch (t: Throwable) {
             AppResult.Error(
-                message = t.message ?: "Unable to open file",
+                message = t.message ?: "Не удалось открыть файл",
                 cause = t,
             )
         }
@@ -169,7 +170,7 @@ object MediaFileHelper {
     ): AppResult<Unit> {
         val file = File(localPath)
         if (!file.exists() || !file.canRead()) {
-            return AppResult.Error(message = "File is missing or cannot be shared")
+            return AppResult.Error(message = "Файл отсутствует или не может быть отправлен")
         }
 
         return try {
@@ -184,7 +185,7 @@ object MediaFileHelper {
                 putExtra(Intent.EXTRA_STREAM, contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooserIntent = Intent.createChooser(sendIntent, "Share file").apply {
+            val chooserIntent = Intent.createChooser(sendIntent, "Поделиться файлом").apply {
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -193,32 +194,18 @@ object MediaFileHelper {
             AppResult.Success(Unit)
         } catch (e: ActivityNotFoundException) {
             AppResult.Error(
-                message = "No app available to share this file",
+                message = "Нет доступных приложений для отправки этого файла",
                 cause = e,
             )
         } catch (t: Throwable) {
             AppResult.Error(
-                message = t.message ?: "Unable to share file",
+                message = t.message ?: "Не удалось отправить файл",
                 cause = t,
             )
         }
     }
 
-    fun formatFileSize(bytes: Long): String {
-        if (bytes <= 0L) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var value = bytes.toDouble()
-        var unitIndex = 0
-        while (value >= 1024.0 && unitIndex < units.lastIndex) {
-            value /= 1024.0
-            unitIndex++
-        }
-        return if (unitIndex == 0) {
-            "${value.toLong()} ${units[unitIndex]}"
-        } else {
-            String.format(Locale.US, "%.1f %s", value, units[unitIndex])
-        }
-    }
+    fun formatFileSize(bytes: Long): String = NetzRussianFormat.formatBytes(bytes)
 
     private fun queryDisplayNameAndSize(context: Context, uri: Uri): Pair<String?, Long> {
         var name: String? = null
