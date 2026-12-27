@@ -122,6 +122,7 @@ data class ChatProfileInfo(
     val isPinned: Boolean = false,
     val isBot: Boolean = false,
     val canSendMessages: Boolean = true,
+    val isSavedMessages: Boolean = false,
     val dcId: Int? = null,
 ) {
     val initials: String
@@ -134,3 +135,14 @@ data class ChatProfileInfo(
             }
         }
 }
+
+data class ChatDeleteCapabilities(
+    val chatId: Long,
+    val title: String,
+    val kind: ChatKind,
+    val isSavedMessages: Boolean = false,
+    val canDeleteOnlyForSelf: Boolean = true,
+    val canDeleteForAllUsers: Boolean = false,
+    val isOwner: Boolean = false,
+    val canClearHistory: Boolean = true,
+)

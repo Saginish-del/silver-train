@@ -224,6 +224,9 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onStopPlaybackForChat = { targetChatId ->
+                        VoicePlayerManager.stopIfPlayingChat(targetChatId)
+                    },
                 )
             }
 
@@ -263,6 +266,12 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onChatDeleted = {
+                        navController.popBackStack(NetzRoutes.CHATS, inclusive = false)
+                    },
+                    onStopPlaybackForChat = { targetChatId ->
+                        VoicePlayerManager.stopIfPlayingChat(targetChatId)
+                    },
                     initialTargetMessageId = targetMessageId.takeIf { it != 0L },
                     onInitialTargetConsumed = {
                         entry.savedStateHandle[NetzRoutes.ARG_TARGET_MESSAGE_ID] = 0L
@@ -298,6 +307,12 @@ fun NetzgramNavHost(
                             ?.savedStateHandle
                             ?.set(NetzRoutes.ARG_TARGET_MESSAGE_ID, messageId)
                         navController.popBackStack()
+                    },
+                    onChatDeleted = {
+                        navController.popBackStack(NetzRoutes.CHATS, inclusive = false)
+                    },
+                    onStopPlaybackForChat = { targetChatId ->
+                        VoicePlayerManager.stopIfPlayingChat(targetChatId)
                     },
                 )
             }

@@ -39,6 +39,20 @@ interface ChatRepository {
     suspend fun toggleArchiveChat(chatId: Long, archive: Boolean): AppResult<Unit> = AppResult.Success(Unit)
     suspend fun toggleMarkChatAsUnread(chatId: Long, unread: Boolean): AppResult<Unit> = AppResult.Success(Unit)
     suspend fun getSavedMessagesChatId(): AppResult<Long?> = AppResult.Success(null)
+    suspend fun getChatDeleteCapabilities(chatId: Long): AppResult<ChatDeleteCapabilities> =
+        AppResult.Success(
+            ChatDeleteCapabilities(
+                chatId = chatId,
+                title = chats.value.firstOrNull { it.id == chatId }?.title
+                    ?: archivedChats.value.firstOrNull { it.id == chatId }?.title
+                    ?: "",
+                kind = chats.value.firstOrNull { it.id == chatId }?.kind
+                    ?: archivedChats.value.firstOrNull { it.id == chatId }?.kind
+                    ?: ChatKind.PRIVATE,
+            ),
+        )
+    suspend fun deleteOrLeaveChat(chatId: Long, deleteForAll: Boolean = false): AppResult<Unit> = AppResult.Success(Unit)
+    suspend fun clearChatHistory(chatId: Long, revoke: Boolean = false): AppResult<Unit> = AppResult.Success(Unit)
     suspend fun openChat(chatId: Long)
     suspend fun closeChat(chatId: Long)
 }
@@ -191,6 +205,7 @@ interface LocalCacheStore {
     suspend fun upsertChats(chats: List<ChatSummary>)
     suspend fun upsertChat(chat: ChatSummary)
     suspend fun deleteChat(chatId: Long)
+    suspend fun deleteRegularMessagesByChat(chatId: Long) {}
     suspend fun updateChatAvatarLocalPath(fileId: Int, localPath: String)
 
     fun observeMessages(chatId: Long): Flow<List<ChatMessage>>

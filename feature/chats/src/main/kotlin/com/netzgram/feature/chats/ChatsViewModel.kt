@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.netzgram.core.designsystem.NetzRussianFormat
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AuthRepository
+import com.netzgram.core.model.ChatDeleteCapabilities
 import com.netzgram.core.model.ChatFilter
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMessage
@@ -31,9 +32,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +52,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 @Immutable
 sealed interface ChatTab {
@@ -109,6 +115,22 @@ data class ChatPreviewState(
 )
 
 @Immutable
+data class DeleteChatDialogState(
+    val chat: ChatSummary,
+    val avatarPath: String?,
+    val capabilities: ChatDeleteCapabilities,
+)
+
+@Immutable
+data class PendingChatDeletion(
+    val chat: ChatSummary,
+    val capabilities: ChatDeleteCapabilities,
+    val deleteForAll: Boolean,
+    val remainingSeconds: Int = ChatsViewModel.UNDO_TIMEOUT_SECONDS,
+    val totalSeconds: Int = ChatsViewModel.UNDO_TIMEOUT_SECONDS,
+)
+
+@Immutable
 sealed interface PinGateAction {
     val chat: ChatSummary
 
@@ -120,6 +142,9 @@ sealed interface PinGateAction {
 
     @Immutable
     data class UnlockChat(override val chat: ChatSummary) : PinGateAction
+
+    @Immutable
+    data class DeleteChat(override val chat: ChatSummary) : PinGateAction
 }
 
 @Immutable
@@ -153,6 +178,9 @@ data class ChatsUiState(
     val chatPreview: ChatPreviewState? = null,
     val pendingPinAction: PinGateAction? = null,
     val pinErrorMessage: String? = null,
+    val deleteDialog: DeleteChatDialogState? = null,
+    val isPreparingDelete: Boolean = false,
+    val pendingDeletion: PendingChatDeletion? = null,
     val ghostModeFeatures: List<NetzCoreFeatureState> = emptyList(),
     val isGhostModeSheetVisible: Boolean = false,
 ) {
@@ -177,6 +205,7 @@ private data class NavigationSlice(
     val selectedTab: ChatTab,
     val isViewingArchive: Boolean,
     val avatarPaths: Map<Int, String>,
+    val hiddenPendingChatId: Long?,
 )
 
 private data class RemoteSearchPayload(
@@ -227,6 +256,7 @@ class ChatsViewModel(
     private val settingsRepository: NetzSettingsRepository,
     private val netzCoreRegistry: NetzCoreRegistry? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val undoTickMs: Long = DEFAULT_UNDO_TICK_MS,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatsUiState())
@@ -235,6 +265,7 @@ class ChatsViewModel(
     private val selectedTabFlow = MutableStateFlow<ChatTab>(ChatTab.BuiltIn(ChatFilter.ALL))
     private val isViewingArchiveFlow = MutableStateFlow(false)
     private val avatarPathsFlow = MutableStateFlow<Map<Int, String>>(emptyMap())
+    private val hiddenPendingChatIdFlow = MutableStateFlow<Long?>(null)
     private val searchQueryFlow = MutableStateFlow("")
     private val isSearchActiveFlow = MutableStateFlow(false)
     private val remoteSearchPayloadFlow = MutableStateFlow(RemoteSearchPayload())
@@ -247,6 +278,9 @@ class ChatsViewModel(
     private var folderLoadJob: Job? = null
     private var previewObserveJob: Job? = null
     private var previewLoadJob: Job? = null
+    private var deleteCapabilitiesJob: Job? = null
+    private var pendingDeleteTimerJob: Job? = null
+    private var activePendingDeletionId: Long = 0L
     private var hasTriggeredInitialLoad = false
 
     init {
@@ -302,11 +336,13 @@ class ChatsViewModel(
                 selectedTabFlow,
                 isViewingArchiveFlow,
                 avatarPathsFlow,
-            ) { selectedTab, isViewingArchive, avatarPaths ->
+                hiddenPendingChatIdFlow,
+            ) { selectedTab, isViewingArchive, avatarPaths, hiddenPendingChatId ->
                 NavigationSlice(
                     selectedTab = selectedTab,
                     isViewingArchive = isViewingArchive,
                     avatarPaths = avatarPaths,
+                    hiddenPendingChatId = hiddenPendingChatId,
                 )
             }
             val searchFlow = combine(
@@ -336,8 +372,17 @@ class ChatsViewModel(
                 searchFlow,
                 appearanceFlow,
             ) { sources, nav, search, appearance ->
-                val mainChats = sources.chats
-                val archivedChats = sources.archivedChats
+                val hiddenId = nav.hiddenPendingChatId
+                val mainChats = if (hiddenId != null) {
+                    sources.chats.filter { it.id != hiddenId }
+                } else {
+                    sources.chats
+                }
+                val archivedChats = if (hiddenId != null) {
+                    sources.archivedChats.filter { it.id != hiddenId }
+                } else {
+                    sources.archivedChats
+                }
                 val chatFolders = sources.chatFolders
 
                 val chatById = LinkedHashMap<Long, ChatSummary>(mainChats.size + archivedChats.size)
@@ -428,16 +473,21 @@ class ChatsViewModel(
                         query = trimmedQuery,
                         lockedChatIds = appearance.lockedChatIds,
                     )
-                    val mergedLocal = (instantLocal + activePayload.localChats)
+                    val remoteLocal = if (hiddenId != null) {
+                        activePayload.localChats.filter { it.id != hiddenId }
+                    } else {
+                        activePayload.localChats
+                    }
+                    val mergedLocal = (instantLocal + remoteLocal)
                         .distinctBy { it.id }
                     val localResultIds = mergedLocal.mapTo(HashSet()) { it.id }
                     localResults = mergedLocal.map(::toRowModel)
                     globalResults = activePayload.publicChats
-                        .filter { it.id !in localResultIds }
+                        .filter { it.id != hiddenId && it.id !in localResultIds }
                         .distinctBy { it.id }
                         .map(::toRowModel)
                     messageResults = activePayload.messages
-                        .filter { it.chatId !in appearance.lockedChatIds }
+                        .filter { it.chatId != hiddenId && it.chatId !in appearance.lockedChatIds }
                 } else {
                     localResults = emptyList()
                     globalResults = emptyList()
@@ -445,7 +495,7 @@ class ChatsViewModel(
                 }
 
                 DerivedChatsSnapshot(
-                    hasAnyChats = mainChats.isNotEmpty() || archivedChats.isNotEmpty(),
+                    hasAnyChats = sources.chats.isNotEmpty() || sources.archivedChats.isNotEmpty(),
                     displayedChats = displayed,
                     tabs = tabs,
                     effectiveSelectedTab = effectiveSelectedTab,
@@ -641,6 +691,7 @@ class ChatsViewModel(
                     ensureAvatarsLoaded(combinedChats)
                     if (_uiState.value.searchQuery.trim() == query) {
                         val lockedIds = _uiState.value.lockedChatIds
+                        val hiddenId = hiddenPendingChatIdFlow.value
                         remoteSearchPayloadFlow.value = RemoteSearchPayload(
                             query = query,
                             localChats = globalResult.localChats,
@@ -649,7 +700,9 @@ class ChatsViewModel(
                         )
                         _uiState.update {
                             it.copy(
-                                messageSearchResults = globalResult.messages.filter { msg -> msg.chatId !in lockedIds },
+                                messageSearchResults = globalResult.messages.filter {
+                                    msg -> msg.chatId != hiddenId && msg.chatId !in lockedIds
+                                },
                                 isSearching = false,
                                 searchError = null,
                             )
@@ -1043,6 +1096,174 @@ class ChatsViewModel(
         }
     }
 
+    fun isSavedMessagesChat(chat: ChatSummary): Boolean {
+        val currentUserId = _uiState.value.currentUser?.id ?: return false
+        return chat.kind == ChatKind.PRIVATE && chat.peerUserId == currentUserId
+    }
+
+    fun requestDeleteChat(chat: ChatSummary) {
+        dismissChatPreview()
+        val appearance = settingsRepository.appearance.value
+        if (chat.id in appearance.lockedChatIds && appearance.hasChatLockPin) {
+            _uiState.update {
+                it.copy(
+                    pendingPinAction = PinGateAction.DeleteChat(chat),
+                    pinErrorMessage = null,
+                )
+            }
+            return
+        }
+        openDeleteDialog(chat)
+    }
+
+    fun dismissDeleteDialog() {
+        deleteCapabilitiesJob?.cancel()
+        deleteCapabilitiesJob = null
+        _uiState.update {
+            it.copy(
+                deleteDialog = null,
+                isPreparingDelete = false,
+            )
+        }
+    }
+
+    private fun openDeleteDialog(chat: ChatSummary) {
+        deleteCapabilitiesJob?.cancel()
+        _uiState.update { it.copy(isPreparingDelete = true) }
+        deleteCapabilitiesJob = viewModelScope.launch {
+            when (val result = chatRepository.getChatDeleteCapabilities(chat.id)) {
+                is AppResult.Success -> {
+                    val rawCapabilities = result.data
+                    val capabilities = if (isSavedMessagesChat(chat)) {
+                        rawCapabilities.copy(isSavedMessages = true)
+                    } else {
+                        rawCapabilities
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isPreparingDelete = false,
+                            deleteDialog = DeleteChatDialogState(
+                                chat = chat,
+                                avatarPath = resolveAvatarPath(chat),
+                                capabilities = capabilities,
+                            ),
+                        )
+                    }
+                }
+                is AppResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isPreparingDelete = false,
+                            errorMessage = result.message.ifBlank { "Не удалось получить данные о чате" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun confirmDeleteChat(deleteForAll: Boolean) {
+        val dialog = _uiState.value.deleteDialog ?: return
+        val previousPending = _uiState.value.pendingDeletion
+        pendingDeleteTimerJob?.cancel()
+        pendingDeleteTimerJob = null
+
+        val newToken = ++activePendingDeletionId
+        if (previousPending != null) {
+            viewModelScope.launch {
+                commitDeletion(previousPending, token = null)
+            }
+        }
+
+        val pending = PendingChatDeletion(
+            chat = dialog.chat,
+            capabilities = dialog.capabilities,
+            deleteForAll = deleteForAll,
+            remainingSeconds = UNDO_TIMEOUT_SECONDS,
+            totalSeconds = UNDO_TIMEOUT_SECONDS,
+        )
+        _uiState.update {
+            it.copy(
+                deleteDialog = null,
+                pendingDeletion = pending,
+            )
+        }
+        if (!dialog.capabilities.isSavedMessages) {
+            hiddenPendingChatIdFlow.value = dialog.chat.id
+        }
+
+        pendingDeleteTimerJob = viewModelScope.launch {
+            var remaining = UNDO_TIMEOUT_SECONDS
+            while (remaining > 1) {
+                delay(undoTickMs)
+                if (activePendingDeletionId != newToken) return@launch
+                remaining -= 1
+                _uiState.update { current ->
+                    val active = current.pendingDeletion
+                    if (active != null && activePendingDeletionId == newToken) {
+                        current.copy(pendingDeletion = active.copy(remainingSeconds = remaining))
+                    } else {
+                        current
+                    }
+                }
+            }
+            delay(undoTickMs)
+            if (activePendingDeletionId != newToken) return@launch
+            commitDeletion(pending, token = newToken)
+        }
+    }
+
+    fun cancelPendingDeletion() {
+        pendingDeleteTimerJob?.cancel()
+        pendingDeleteTimerJob = null
+        activePendingDeletionId += 1
+        hiddenPendingChatIdFlow.value = null
+        _uiState.update { it.copy(pendingDeletion = null) }
+    }
+
+    private suspend fun commitDeletion(pending: PendingChatDeletion, token: Long?) {
+        val isStillCurrent = token != null && activePendingDeletionId == token
+        if (isStillCurrent) {
+            _uiState.update { it.copy(pendingDeletion = null) }
+        }
+        val result = if (pending.capabilities.isSavedMessages) {
+            chatRepository.clearChatHistory(pending.chat.id, revoke = false)
+        } else {
+            chatRepository.deleteOrLeaveChat(pending.chat.id, deleteForAll = pending.deleteForAll)
+        }
+        when (result) {
+            is AppResult.Success -> {
+                if (!pending.capabilities.isSavedMessages &&
+                    pending.chat.id in settingsRepository.appearance.value.lockedChatIds
+                ) {
+                    settingsRepository.setChatLocked(pending.chat.id, false)
+                }
+                if (isStillCurrent && hiddenPendingChatIdFlow.value == pending.chat.id) {
+                    hiddenPendingChatIdFlow.value = null
+                }
+            }
+            is AppResult.Error -> {
+                if (isStillCurrent) {
+                    if (hiddenPendingChatIdFlow.value == pending.chat.id) {
+                        hiddenPendingChatIdFlow.value = null
+                    }
+                    _uiState.update {
+                        it.copy(
+                            pendingDeletion = null,
+                            errorMessage = result.message.ifBlank { "Не удалось удалить чат" },
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = result.message.ifBlank { "Не удалось удалить чат" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun requestPinForOpen(chat: ChatSummary, targetMessageId: Long? = null) {
         _uiState.update {
             it.copy(
@@ -1081,7 +1302,8 @@ class ChatsViewModel(
     /**
      * Verifies the entered chat lock PIN against [NetzSettingsRepository.verifyChatLockPin].
      * Returns the chat ID to navigate to when the pending action was [PinGateAction.OpenChat],
-     * or null if verification failed or the action was [PinGateAction.UnlockChat].
+     * or null if verification failed or the action was [PinGateAction.UnlockChat] /
+     * [PinGateAction.DeleteChat].
      */
     fun submitChatLockPin(pin: String): Long? {
         val action = _uiState.value.pendingPinAction ?: return null
@@ -1106,6 +1328,10 @@ class ChatsViewModel(
                 viewModelScope.launch {
                     settingsRepository.setChatLocked(action.chat.id, false)
                 }
+                null
+            }
+            is PinGateAction.DeleteChat -> {
+                openDeleteDialog(action.chat)
                 null
             }
         }
@@ -1264,11 +1490,33 @@ class ChatsViewModel(
         folderLoadJob?.cancel()
         previewObserveJob?.cancel()
         previewLoadJob?.cancel()
+        deleteCapabilitiesJob?.cancel()
+        val pending = _uiState.value.pendingDeletion
+        pendingDeleteTimerJob?.cancel()
+        if (pending != null) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                withContext(NonCancellable) {
+                    val result = if (pending.capabilities.isSavedMessages) {
+                        chatRepository.clearChatHistory(pending.chat.id, revoke = false)
+                    } else {
+                        chatRepository.deleteOrLeaveChat(pending.chat.id, deleteForAll = pending.deleteForAll)
+                    }
+                    if (result is AppResult.Success &&
+                        !pending.capabilities.isSavedMessages &&
+                        pending.chat.id in settingsRepository.appearance.value.lockedChatIds
+                    ) {
+                        settingsRepository.setChatLocked(pending.chat.id, false)
+                    }
+                }
+            }
+        }
         avatarObservationJobs.values.forEach { it.cancel() }
         avatarObservationJobs.clear()
     }
 
     companion object {
+        const val UNDO_TIMEOUT_SECONDS = 5
+        private const val DEFAULT_UNDO_TICK_MS = 1_000L
         private const val INITIAL_PAGE_SIZE = 40
         private const val ARCHIVE_INITIAL_PAGE_SIZE = 30
         private const val PAGE_SIZE = 30

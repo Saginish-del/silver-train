@@ -10,6 +10,7 @@ import com.netzgram.core.model.AnimationItem
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AppearanceSettings
 import com.netzgram.core.model.BotCommandInfo
+import com.netzgram.core.model.ChatDeleteCapabilities
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMediaItem
 import com.netzgram.core.model.ChatMemberInfo
@@ -176,6 +177,10 @@ data class ChatUiState(
     val activeMentionQuery: String? = null,
     val activeBotCommandQuery: String? = null,
     val pendingScrollRequest: ScrollRequest? = null,
+    val isSavedMessages: Boolean = false,
+    val deleteCapabilities: ChatDeleteCapabilities? = null,
+    val isDeletingChat: Boolean = false,
+    val chatDeleted: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
 ) {
@@ -230,6 +235,12 @@ class ChatViewModel(
     private var mentionAllJob: Job? = null
     private var jumpToMessageJob: Job? = null
     private var translateChatJob: Job? = null
+    private var deleteCapabilitiesJob: Job? = null
+    private val deleteHelper = ChatDeleteHelper(
+        chatId = chatId,
+        chatRepository = chatRepository,
+        settingsRepository = settingsRepository,
+    )
     private var hasLoadedMentionMembers = false
     private var hasLoadedBotCommands = false
     private var isTypingActive = false
@@ -243,9 +254,26 @@ class ChatViewModel(
 
     init {
         observeAppearance()
+        observeCurrentUser()
         observeChat()
         observeMessages()
         openAndLoadInitial()
+    }
+
+    private fun observeCurrentUser() {
+        viewModelScope.launch {
+            userRepository.currentUser.collect { currentUser ->
+                val currentUserId = currentUser?.id
+                _uiState.update { state ->
+                    val chat = state.chat
+                    val isSaved = chat != null &&
+                        chat.kind == ChatKind.PRIVATE &&
+                        currentUserId != null &&
+                        chat.peerUserId == currentUserId
+                    if (state.isSavedMessages == isSaved) state else state.copy(isSavedMessages = isSaved)
+                }
+            }
+        }
     }
 
     private fun observeAppearance() {
@@ -273,8 +301,15 @@ class ChatViewModel(
             when (val chatResult = chatRepository.getChat(chatId)) {
                 is AppResult.Success -> {
                     val summary = chatResult.data
+                    val myUserId = userRepository.currentUser.value?.id
                     _uiState.update { state ->
-                        state.copy(chat = state.chat ?: summary)
+                        val effectiveChat = state.chat ?: summary
+                        state.copy(
+                            chat = effectiveChat,
+                            isSavedMessages = effectiveChat.kind == ChatKind.PRIVATE &&
+                                myUserId != null &&
+                                effectiveChat.peerUserId == myUserId,
+                        )
                     }
                     maybeInitializeDraft(summary)
                     val effectiveKind = _uiState.value.chat?.kind
@@ -333,7 +368,15 @@ class ChatViewModel(
             chatRepository.observeChat(chatId).collect { summary ->
                 if (summary != null) {
                     val previousKind = _uiState.value.chat?.kind
-                    _uiState.update { it.copy(chat = summary) }
+                    val myUserId = userRepository.currentUser.value?.id
+                    _uiState.update {
+                        it.copy(
+                            chat = summary,
+                            isSavedMessages = summary.kind == ChatKind.PRIVATE &&
+                                myUserId != null &&
+                                summary.peerUserId == myUserId,
+                        )
+                    }
                     maybeInitializeDraft(summary)
                     if (summary.kind != previousKind && _uiState.value.messages.isNotEmpty()) {
                         rebuildTimeline(
@@ -1913,6 +1956,42 @@ class ChatViewModel(
         _uiState.update { it.copy(toastMessage = null) }
     }
 
+    fun requestDeleteOrLeaveChat() {
+        if (deleteCapabilitiesJob?.isActive == true || _uiState.value.isDeletingChat) return
+        deleteCapabilitiesJob = viewModelScope.launch {
+            when (val result = deleteHelper.loadCapabilities(_uiState.value.isSavedMessages)) {
+                is AppResult.Success -> _uiState.update { it.copy(deleteCapabilities = result.data) }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(toastMessage = result.message.ifBlank { "Не удалось получить данные о чате" })
+                }
+            }
+        }
+    }
+
+    fun dismissDeleteDialog() {
+        if (_uiState.value.isDeletingChat) return
+        _uiState.update { it.copy(deleteCapabilities = null) }
+    }
+
+    fun confirmDeleteOrLeaveChat(deleteForAll: Boolean) {
+        val capabilities = _uiState.value.deleteCapabilities ?: return
+        if (_uiState.value.isDeletingChat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeletingChat = true) }
+            when (val outcome = deleteHelper.executeDeleteOrLeave(capabilities, deleteForAll)) {
+                is ChatDeleteOutcome.HistoryCleared -> _uiState.update {
+                    it.copy(deleteCapabilities = null, isDeletingChat = false, toastMessage = outcome.message)
+                }
+                ChatDeleteOutcome.ChatRemoved -> _uiState.update {
+                    it.copy(deleteCapabilities = null, isDeletingChat = false, chatDeleted = true)
+                }
+                is ChatDeleteOutcome.Failed -> _uiState.update {
+                    it.copy(deleteCapabilities = null, isDeletingChat = false, toastMessage = outcome.message)
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         typingStopJob?.cancel()
         draftSaveJob?.cancel()
@@ -1927,6 +2006,7 @@ class ChatViewModel(
         mentionAllJob?.cancel()
         jumpToMessageJob?.cancel()
         translateChatJob?.cancel()
+        deleteCapabilitiesJob?.cancel()
         senderAvatarJobs.values.forEach { it.cancel() }
         senderAvatarJobs.clear()
 
@@ -1935,7 +2015,7 @@ class ChatViewModel(
 
         val stateSnapshot = _uiState.value
         val canSend = stateSnapshot.chat?.canSendMessages ?: (stateSnapshot.chat?.kind != ChatKind.CHANNEL)
-        val shouldPersistDraft = canSend && stateSnapshot.editingMessage == null
+        val shouldPersistDraft = !stateSnapshot.chatDeleted && canSend && stateSnapshot.editingMessage == null
         val draftTextToSave = stateSnapshot.composerText.takeIf { it.isNotBlank() }
         val draftReplyToSave = if (draftTextToSave != null) stateSnapshot.replyTarget?.id else null
         val draftChanged = shouldPersistDraft &&
@@ -1946,7 +2026,7 @@ class ChatViewModel(
                 if (draftChanged) {
                     chatRepository.setChatDraft(chatId, draftTextToSave, draftReplyToSave)
                 }
-                if (wasTyping) {
+                if (wasTyping && !stateSnapshot.chatDeleted) {
                     messageRepository.sendTypingAction(chatId, false)
                 }
                 chatRepository.closeChat(chatId)

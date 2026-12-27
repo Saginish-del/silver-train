@@ -66,6 +66,9 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE chatId = :chatId AND id IN (:messageIds)")
     suspend fun deleteByIds(chatId: Long, messageIds: List<Long>)
 
+    @Query("DELETE FROM messages WHERE chatId = :chatId AND isDeletedRemotely = 0 AND editHistoryCount = 0 AND editDateEpochSec = 0")
+    suspend fun deleteRegularByChat(chatId: Long)
+
     @Query("UPDATE messages SET isDeletedRemotely = 1 WHERE chatId = :chatId AND id IN (:messageIds)")
     suspend fun markDeletedRemotely(chatId: Long, messageIds: List<Long>)
 

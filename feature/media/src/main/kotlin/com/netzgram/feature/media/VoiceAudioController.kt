@@ -236,6 +236,14 @@ object VoicePlayerManager {
         AudioPlaybackMetadataStore.clear()
     }
 
+    fun stopIfPlayingChat(chatId: Long) {
+        val activeMessageId = _state.value.activeMessageId ?: return
+        val meta = AudioPlaybackMetadataStore.metadata.value
+        if (meta != null && meta.messageId == activeMessageId && meta.chatId == chatId) {
+            stop()
+        }
+    }
+
     private fun pauseLocked(player: MediaPlayer) {
         stopPollingLocked()
         val position = try {

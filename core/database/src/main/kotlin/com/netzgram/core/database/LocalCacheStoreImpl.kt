@@ -64,6 +64,12 @@ class LocalCacheStoreImpl(
         }
     }
 
+    override suspend fun deleteRegularMessagesByChat(chatId: Long) {
+        withContext(Dispatchers.IO) {
+            database.messageDao().deleteRegularByChat(chatId)
+        }
+    }
+
     override suspend fun updateChatAvatarLocalPath(fileId: Int, localPath: String) {
         if (localPath.isBlank()) return
         withContext(Dispatchers.IO) {

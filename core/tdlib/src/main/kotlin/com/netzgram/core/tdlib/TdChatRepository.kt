@@ -3,6 +3,7 @@ package com.netzgram.core.tdlib
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AuthState
 import com.netzgram.core.model.BotCommandInfo
+import com.netzgram.core.model.ChatDeleteCapabilities
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMemberInfo
 import com.netzgram.core.model.ChatProfileInfo
@@ -434,6 +435,11 @@ class TdChatRepository(
         return userRepository.getUser(peerUserId).getOrNull()?.isBot == true
     }
 
+    private suspend fun resolveCurrentUserId(): Long? {
+        userRepository.currentUser.value?.id?.takeIf { it > 0L }?.let { return it }
+        return clientManager.send(TdApi.GetMe()).getOrNull()?.id?.takeIf { it > 0L }
+    }
+
     private suspend fun handleChatAction(update: TdApi.UpdateChatAction) {
         val text = update.action.toTypingText()
         val chatId = update.chatId
@@ -670,6 +676,8 @@ class TdChatRepository(
                 val user = userRepository.getUser(chatType.userId).getOrNull()
                 val full = clientManager.send(TdApi.GetUserFullInfo(chatType.userId)).getOrNull()
                 val canSend = computeCanSendMessages(chatType, tdChat.permissions, fetchIfMissing = false)
+                val myUserId = resolveCurrentUserId()
+                val isSavedMessages = myUserId != null && chatType.userId == myUserId
                 ChatProfileInfo(
                     chatId = chatId,
                     title = user?.fullName?.takeIf { it.isNotBlank() } ?: title,
@@ -685,6 +693,7 @@ class TdChatRepository(
                     isPinned = isPinned,
                     isBot = user?.isBot == true,
                     canSendMessages = canSend,
+                    isSavedMessages = isSavedMessages,
                     dcId = dcId,
                 )
             }
@@ -876,6 +885,186 @@ class TdChatRepository(
             }
         }
     }
+
+    override suspend fun getChatDeleteCapabilities(chatId: Long): AppResult<ChatDeleteCapabilities> =
+        withContext(Dispatchers.Default) {
+            val tdChat = when (val result = clientManager.send(TdApi.GetChat(chatId))) {
+                is AppResult.Error -> return@withContext result
+                is AppResult.Success -> result.data
+            }
+            cacheChatMetadata(tdChat)
+            val myUserId = resolveCurrentUserId()
+            val kind = tdChat.type.toKind()
+            val rawTitle = tdChat.title.orEmpty()
+
+            val capabilities = when (val chatType = tdChat.type) {
+                is TdApi.ChatTypePrivate -> {
+                    val isSavedMessages = myUserId != null && chatType.userId == myUserId
+                    if (isSavedMessages) {
+                        ChatDeleteCapabilities(
+                            chatId = chatId,
+                            title = rawTitle.ifBlank { "Избранное" },
+                            kind = kind,
+                            isSavedMessages = true,
+                            canDeleteOnlyForSelf = false,
+                            canDeleteForAllUsers = false,
+                            isOwner = false,
+                            canClearHistory = true,
+                        )
+                    } else {
+                        ChatDeleteCapabilities(
+                            chatId = chatId,
+                            title = rawTitle.ifBlank { "Чат #$chatId" },
+                            kind = kind,
+                            isSavedMessages = false,
+                            canDeleteOnlyForSelf = tdChat.canBeDeletedOnlyForSelf,
+                            canDeleteForAllUsers = tdChat.canBeDeletedForAllUsers,
+                            isOwner = false,
+                            canClearHistory = true,
+                        )
+                    }
+                }
+                is TdApi.ChatTypeSecret -> {
+                    ChatDeleteCapabilities(
+                        chatId = chatId,
+                        title = rawTitle.ifBlank { "Чат #$chatId" },
+                        kind = kind,
+                        isSavedMessages = false,
+                        canDeleteOnlyForSelf = true,
+                        canDeleteForAllUsers = false,
+                        isOwner = false,
+                        canClearHistory = true,
+                    )
+                }
+                is TdApi.ChatTypeSupergroup -> {
+                    val sg = clientManager.send(TdApi.GetSupergroup(chatType.supergroupId)).getOrNull()?.also {
+                        supergroupCache[it.id] = it
+                    } ?: supergroupCache[chatType.supergroupId]
+                    val isOwner = sg?.status is TdApi.ChatMemberStatusCreator
+                    ChatDeleteCapabilities(
+                        chatId = chatId,
+                        title = rawTitle.ifBlank { "Чат #$chatId" },
+                        kind = kind,
+                        isSavedMessages = false,
+                        canDeleteOnlyForSelf = true,
+                        canDeleteForAllUsers = isOwner,
+                        isOwner = isOwner,
+                        canClearHistory = true,
+                    )
+                }
+                is TdApi.ChatTypeBasicGroup -> {
+                    val bg = clientManager.send(TdApi.GetBasicGroup(chatType.basicGroupId)).getOrNull()?.also {
+                        basicGroupCache[it.id] = it
+                    } ?: basicGroupCache[chatType.basicGroupId]
+                    val isOwner = bg?.status is TdApi.ChatMemberStatusCreator
+                    ChatDeleteCapabilities(
+                        chatId = chatId,
+                        title = rawTitle.ifBlank { "Чат #$chatId" },
+                        kind = kind,
+                        isSavedMessages = false,
+                        canDeleteOnlyForSelf = true,
+                        canDeleteForAllUsers = isOwner,
+                        isOwner = isOwner,
+                        canClearHistory = true,
+                    )
+                }
+                else -> {
+                    ChatDeleteCapabilities(
+                        chatId = chatId,
+                        title = rawTitle.ifBlank { "Чат #$chatId" },
+                        kind = kind,
+                    )
+                }
+            }
+            AppResult.Success(capabilities)
+        }
+
+    override suspend fun deleteOrLeaveChat(chatId: Long, deleteForAll: Boolean): AppResult<Unit> =
+        withContext(Dispatchers.Default) {
+            val tdChat = when (val result = clientManager.send(TdApi.GetChat(chatId))) {
+                is AppResult.Error -> return@withContext result
+                is AppResult.Success -> result.data
+            }
+            cacheChatMetadata(tdChat)
+            val myUserId = resolveCurrentUserId()
+
+            val actionResult: AppResult<*> = when (val chatType = tdChat.type) {
+                is TdApi.ChatTypePrivate -> {
+                    if (myUserId != null && chatType.userId == myUserId) {
+                        return@withContext clearChatHistory(chatId, revoke = false)
+                    }
+                    val revoke = deleteForAll && tdChat.canBeDeletedForAllUsers
+                    clientManager.send(TdApi.DeleteChatHistory(chatId, true, revoke))
+                }
+                is TdApi.ChatTypeSecret -> {
+                    clientManager.send(TdApi.CloseSecretChat(chatType.secretChatId))
+                    clientManager.send(TdApi.DeleteChatHistory(chatId, true, false))
+                }
+                is TdApi.ChatTypeBasicGroup -> {
+                    val bg = clientManager.send(TdApi.GetBasicGroup(chatType.basicGroupId)).getOrNull()?.also {
+                        basicGroupCache[it.id] = it
+                    } ?: basicGroupCache[chatType.basicGroupId]
+                    val isOwner = bg?.status is TdApi.ChatMemberStatusCreator
+                    if (deleteForAll && isOwner) {
+                        clientManager.send(TdApi.DeleteChat(chatId))
+                    } else {
+                        val leaveResult = clientManager.send(TdApi.LeaveChat(chatId))
+                        if (leaveResult is AppResult.Success) {
+                            clientManager.send(TdApi.DeleteChatHistory(chatId, true, false))
+                        }
+                        leaveResult
+                    }
+                }
+                is TdApi.ChatTypeSupergroup -> {
+                    val sg = clientManager.send(TdApi.GetSupergroup(chatType.supergroupId)).getOrNull()?.also {
+                        supergroupCache[it.id] = it
+                    } ?: supergroupCache[chatType.supergroupId]
+                    val isOwner = sg?.status is TdApi.ChatMemberStatusCreator
+                    if (deleteForAll && isOwner) {
+                        clientManager.send(TdApi.DeleteChat(chatId))
+                    } else {
+                        clientManager.send(TdApi.LeaveChat(chatId))
+                    }
+                }
+                else -> {
+                    clientManager.send(TdApi.DeleteChatHistory(chatId, true, false))
+                }
+            }
+
+            if (actionResult is AppResult.Error) {
+                return@withContext actionResult
+            }
+
+            chatCache.remove(chatId)
+            chatTypeCache.remove(chatId)
+            chatPermissionsCache.remove(chatId)
+            typingTexts.remove(chatId)
+            typingJobs.remove(chatId)?.cancel()
+            localCacheStore.deleteChat(chatId)
+            localCacheStore.deleteRegularMessagesByChat(chatId)
+            AppResult.Success(Unit)
+        }
+
+    override suspend fun clearChatHistory(chatId: Long, revoke: Boolean): AppResult<Unit> =
+        withContext(Dispatchers.Default) {
+            val result = clientManager.send(TdApi.DeleteChatHistory(chatId, false, revoke))
+            if (result is AppResult.Error) {
+                return@withContext result
+            }
+            localCacheStore.deleteRegularMessagesByChat(chatId)
+            val existing = chatCache[chatId]
+            if (existing != null) {
+                upsertAndCache(
+                    existing.copy(
+                        lastMessagePreview = "",
+                        lastMessageId = 0L,
+                        lastMessageSenderName = null,
+                        unreadCount = 0,
+                    ),
+                )
+            }
+            AppResult.Success(Unit)
+        }
 
     override suspend fun setChatDraft(
         chatId: Long,

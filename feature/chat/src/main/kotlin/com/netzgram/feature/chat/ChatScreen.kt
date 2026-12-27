@@ -240,6 +240,8 @@ fun ChatScreen(
     mediaRepository: MediaRepository,
     onNavigateBack: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    onChatDeleted: () -> Unit = {},
+    onStopPlaybackForChat: (Long) -> Unit = {},
     initialTargetMessageId: Long? = null,
     onInitialTargetConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -297,6 +299,13 @@ fun ChatScreen(
             showStickerDrawer -> showStickerDrawer = false
             uiState.isSelectionMode -> viewModel.clearSelection()
             uiState.searchState.isActive -> viewModel.closeSearch()
+        }
+    }
+
+    // Navigate back to chat list once chat is deleted or left
+    LaunchedEffect(uiState.chatDeleted) {
+        if (uiState.chatDeleted) {
+            onChatDeleted()
         }
     }
 
@@ -730,11 +739,13 @@ fun ChatScreen(
                     avatarPath = uiState.avatarPath,
                     isGroupChat = isGroupChat,
                     canSend = canSend,
+                    isSavedMessages = uiState.isSavedMessages,
                     onNavigateBack = onNavigateBack,
                     onOpenProfile = onOpenProfile,
                     onOpenSearch = { viewModel.openSearch() },
                     onJumpToFirstMessage = viewModel::jumpToFirstMessage,
                     onMentionAll = viewModel::mentionAllGroupMembers,
+                    onDeleteOrLeaveChat = viewModel::requestDeleteOrLeaveChat,
                 )
             }
         }
@@ -1874,6 +1885,18 @@ fun ChatScreen(
             },
         )
     }
+
+    ChatDeleteDialogHost(
+        capabilities = uiState.deleteCapabilities,
+        avatarPath = uiState.avatarPath,
+        initials = uiState.chat?.initials ?: uiState.peerUser?.initials ?: "N",
+        isSubmitting = uiState.isDeletingChat,
+        onDismiss = viewModel::dismissDeleteDialog,
+        onConfirm = { targetChatId, deleteForAll ->
+            onStopPlaybackForChat(targetChatId)
+            viewModel.confirmDeleteOrLeaveChat(deleteForAll)
+        },
+    )
 
     // Media attachment preview bottom sheet
     uiState.pendingAttachment?.let { attachment ->
@@ -3885,11 +3908,13 @@ private fun ChatTopBar(
     avatarPath: String?,
     isGroupChat: Boolean,
     canSend: Boolean,
+    isSavedMessages: Boolean,
     onNavigateBack: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSearch: () -> Unit,
     onJumpToFirstMessage: () -> Unit,
     onMentionAll: () -> Unit,
+    onDeleteOrLeaveChat: () -> Unit,
 ) {
     val colors = NetzTheme.colors
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -4054,6 +4079,16 @@ private fun ChatTopBar(
                                 onOpenProfile()
                             },
                         )
+                        if (chat != null) {
+                            ChatDeleteOverflowMenuItem(
+                                chat = chat,
+                                isSavedMessages = isSavedMessages,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onDeleteOrLeaveChat()
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -25,10 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
@@ -65,7 +68,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +80,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.netzgram.core.designsystem.NetzAvatar
+import com.netzgram.core.designsystem.NetzDeleteChatDialog
 import com.netzgram.core.designsystem.NetzErrorBanner
 import com.netzgram.core.designsystem.NetzHairlineDivider
 import com.netzgram.core.designsystem.NetzMonoFontFamily
@@ -83,9 +89,11 @@ import com.netzgram.core.designsystem.NetzSectionCard
 import com.netzgram.core.designsystem.NetzShimmerBox
 import com.netzgram.core.designsystem.NetzSquircleIcon
 import com.netzgram.core.designsystem.NetzTheme
+import com.netzgram.core.designsystem.chatDeleteMenuLabel
 import com.netzgram.core.designsystem.netzPressScale
 import com.netzgram.core.designsystem.netzTranslucentBarColor
 import com.netzgram.core.model.AppResult
+import com.netzgram.core.model.ChatDeleteCapabilities
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatProfileInfo
 import com.netzgram.core.model.ChatRepository
@@ -112,6 +120,9 @@ data class ChatProfileUiState(
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
+    val deleteCapabilities: ChatDeleteCapabilities? = null,
+    val isDeletingChat: Boolean = false,
+    val chatDeleted: Boolean = false,
 )
 
 class ChatProfileViewModel(
@@ -133,6 +144,7 @@ class ChatProfileViewModel(
 
     private var observedAvatarFileId: Int? = null
     private var avatarObserverJob: Job? = null
+    private var deleteCapabilitiesJob: Job? = null
 
     init {
         observeAppearance()
@@ -319,12 +331,102 @@ class ChatProfileViewModel(
         }
     }
 
+    fun requestDeleteOrLeaveChat() {
+        if (deleteCapabilitiesJob?.isActive == true || _uiState.value.isDeletingChat) return
+        deleteCapabilitiesJob = viewModelScope.launch {
+            when (val result = chatRepository.getChatDeleteCapabilities(chatId)) {
+                is AppResult.Success -> {
+                    val isSaved = _uiState.value.profile?.isSavedMessages == true
+                    val normalized = if (isSaved) {
+                        result.data.copy(isSavedMessages = true)
+                    } else {
+                        result.data
+                    }
+                    _uiState.update { state ->
+                        state.copy(deleteCapabilities = normalized)
+                    }
+                }
+                is AppResult.Error -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            snackbarMessage = result.message.ifBlank { "Не удалось получить данные о чате" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissDeleteDialog() {
+        if (_uiState.value.isDeletingChat) return
+        _uiState.update { it.copy(deleteCapabilities = null) }
+    }
+
+    fun confirmDeleteOrLeaveChat(deleteForAll: Boolean) {
+        val capabilities = _uiState.value.deleteCapabilities ?: return
+        if (_uiState.value.isDeletingChat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeletingChat = true) }
+            if (capabilities.isSavedMessages) {
+                when (val result = chatRepository.clearChatHistory(chatId, revoke = false)) {
+                    is AppResult.Success -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                deleteCapabilities = null,
+                                isDeletingChat = false,
+                                snackbarMessage = "История «Избранного» очищена",
+                            )
+                        }
+                    }
+                    is AppResult.Error -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                deleteCapabilities = null,
+                                isDeletingChat = false,
+                                snackbarMessage = result.message.ifBlank { "Не удалось удалить чат" },
+                            )
+                        }
+                    }
+                }
+            } else {
+                when (val result = chatRepository.deleteOrLeaveChat(chatId, deleteForAll = deleteForAll)) {
+                    is AppResult.Success -> {
+                        if (chatId in settingsRepository.appearance.value.lockedChatIds) {
+                            settingsRepository.setChatLocked(chatId, false)
+                        }
+                        _uiState.update { state ->
+                            state.copy(
+                                deleteCapabilities = null,
+                                isDeletingChat = false,
+                                chatDeleted = true,
+                            )
+                        }
+                    }
+                    is AppResult.Error -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                deleteCapabilities = null,
+                                isDeletingChat = false,
+                                snackbarMessage = result.message.ifBlank { "Не удалось удалить чат" },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun showMessage(msg: String) {
         _uiState.update { it.copy(snackbarMessage = msg) }
     }
 
     fun clearSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    override fun onCleared() {
+        deleteCapabilitiesJob?.cancel()
+        super.onCleared()
     }
 
     companion object {
@@ -359,11 +461,19 @@ fun ChatProfileScreen(
     chatRepository: ChatRepository? = null,
     messageRepository: MessageRepository? = null,
     onOpenMessage: ((Long) -> Unit)? = null,
+    onChatDeleted: () -> Unit = {},
+    onStopPlaybackForChat: (Long) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = NetzTheme.colors
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.chatDeleted) {
+        if (uiState.chatDeleted) {
+            onChatDeleted()
+        }
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -634,11 +744,106 @@ fun ChatProfileScreen(
                             }
                         }
 
+                        item(key = "danger_action") {
+                            DeleteOrLeaveChatCard(
+                                profile = profile,
+                                enabled = !uiState.isDeletingChat && !uiState.isActionInProgress,
+                                onClick = { viewModel.requestDeleteOrLeaveChat() },
+                            )
+                        }
+
                         item(key = "bottom_spacer") {
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
                 }
+            }
+        }
+    }
+
+    val deleteCapabilities = uiState.deleteCapabilities
+    if (deleteCapabilities != null) {
+        NetzDeleteChatDialog(
+            capabilities = deleteCapabilities,
+            avatarPath = uiState.avatarLocalPath,
+            initials = profile?.initials ?: "N",
+            isSubmitting = uiState.isDeletingChat,
+            onDismiss = viewModel::dismissDeleteDialog,
+            onConfirm = { deleteForAll ->
+                onStopPlaybackForChat(uiState.chatId)
+                viewModel.confirmDeleteOrLeaveChat(deleteForAll)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DeleteOrLeaveChatCard(
+    profile: ChatProfileInfo,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = NetzTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val label = chatDeleteMenuLabel(profile.kind, profile.isSavedMessages)
+    val subtitle = when {
+        profile.isSavedMessages -> "Удалить все сообщения из «Избранного»"
+        profile.kind == ChatKind.CHANNEL -> "Отписаться от канала и убрать его из списка"
+        profile.kind == ChatKind.BASIC_GROUP || profile.kind == ChatKind.SUPERGROUP -> "Выйти из группы и убрать её из списка"
+        profile.kind == ChatKind.SECRET -> "Закрыть секретный чат и удалить переписку"
+        else -> "Удалить чат и историю сообщений"
+    }
+    val icon = when {
+        profile.isSavedMessages -> Icons.Rounded.DeleteSweep
+        profile.kind == ChatKind.CHANNEL || profile.kind == ChatKind.BASIC_GROUP || profile.kind == ChatKind.SUPERGROUP ->
+            Icons.AutoMirrored.Rounded.ExitToApp
+        else -> Icons.Rounded.DeleteOutline
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .netzPressScale(scale = 0.97f, haptic = false, enabled = enabled)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(0.5.dp, colors.danger.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NetzSquircleIcon(
+                icon = icon,
+                tint = colors.danger,
+                size = 38.dp,
+                iconSize = 20.dp,
+                cornerRadius = 11.dp,
+                contentDescription = label,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = colors.danger,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

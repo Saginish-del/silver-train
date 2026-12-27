@@ -162,6 +162,7 @@ fun ChatsScreen(
     onOpenChat: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMessage: (Long, Long) -> Unit = { chatId, _ -> onOpenChat(chatId) },
+    onStopPlaybackForChat: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -170,6 +171,7 @@ fun ChatsScreen(
 
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
     val latestOnOpenMessage by rememberUpdatedState(onOpenMessage)
+    val latestOnStopPlaybackForChat by rememberUpdatedState(onStopPlaybackForChat)
     val latestLockedChatIds by rememberUpdatedState(uiState.lockedChatIds)
     val latestHasChatLockPin by rememberUpdatedState(uiState.hasChatLockPin)
 
@@ -199,12 +201,13 @@ fun ChatsScreen(
         uiState.archivedChatsCount > 0 &&
         uiState.selectedTab == ChatTab.BuiltIn(ChatFilter.ALL)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.obsidianBg)
-            .statusBarsPadding(),
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.obsidianBg)
+                .statusBarsPadding(),
+        ) {
         ChatsTopBar(
             isSearchActive = uiState.isSearchActive,
             isViewingArchive = uiState.isViewingArchive,
@@ -341,11 +344,24 @@ fun ChatsScreen(
                 }
             }
         }
+        }
+
+        ChatsDeleteOverlayHost(
+            deleteDialog = uiState.deleteDialog,
+            pendingDeletion = uiState.pendingDeletion,
+            onDismissDeleteDialog = viewModel::dismissDeleteDialog,
+            onConfirmDelete = { targetChatId, deleteForAll ->
+                latestOnStopPlaybackForChat(targetChatId)
+                viewModel.confirmDeleteChat(deleteForAll)
+            },
+            onCancelPendingDeletion = viewModel::cancelPendingDeletion,
+        )
     }
 
     uiState.chatPreview?.let { preview ->
         QuickChatPreviewSheet(
             preview = preview,
+            isSavedMessages = viewModel.isSavedMessagesChat(preview.chat),
             onDismiss = viewModel::dismissChatPreview,
             onOpenChat = {
                 viewModel.dismissChatPreview()
@@ -354,6 +370,7 @@ fun ChatsScreen(
             onTogglePin = { viewModel.togglePinChat(preview.chat) },
             onToggleMute = { viewModel.toggleMuteChat(preview.chat) },
             onToggleLock = { viewModel.toggleLockChat(preview.chat) },
+            onDeleteOrLeave = { viewModel.requestDeleteChat(preview.chat) },
             onRetryLoad = viewModel::retryChatPreviewLoad,
         )
     }
@@ -1538,11 +1555,13 @@ private fun TypingStatusText(text: String) {
 @Composable
 private fun QuickChatPreviewSheet(
     preview: ChatPreviewState,
+    isSavedMessages: Boolean,
     onDismiss: () -> Unit,
     onOpenChat: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleLock: () -> Unit,
+    onDeleteOrLeave: () -> Unit,
     onRetryLoad: () -> Unit,
 ) {
     val chat = preview.chat
@@ -1812,6 +1831,14 @@ private fun QuickChatPreviewSheet(
                     modifier = Modifier.weight(1f),
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            QuickPreviewDeleteActionRow(
+                kind = chat.kind,
+                isSavedMessages = isSavedMessages,
+                onClick = onDeleteOrLeave,
+            )
         }
     }
 }
@@ -1997,6 +2024,7 @@ private fun ChatLockPinDialog(
                     text = when (action) {
                         is PinGateAction.OpenChat -> "Чат защищён код-паролем"
                         is PinGateAction.UnlockChat -> "Разблокировать чат"
+                        is PinGateAction.DeleteChat -> "Подтверждение удаления"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
@@ -2011,6 +2039,7 @@ private fun ChatLockPinDialog(
                     text = when (action) {
                         is PinGateAction.OpenChat -> "Введите код-пароль, чтобы открыть «${action.chat.title}»."
                         is PinGateAction.UnlockChat -> "Введите код-пароль, чтобы разблокировать «${action.chat.title}»."
+                        is PinGateAction.DeleteChat -> "Введите код-пароль, чтобы удалить или покинуть «${action.chat.title}»."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
@@ -2110,6 +2139,7 @@ private fun ChatLockPinDialog(
                         text = when (action) {
                             is PinGateAction.OpenChat -> "Открыть"
                             is PinGateAction.UnlockChat -> "Разблокировать"
+                            is PinGateAction.DeleteChat -> "Продолжить"
                         },
                         enabled = pin.isNotEmpty(),
                         onClick = { onSubmitPin(pin) },
