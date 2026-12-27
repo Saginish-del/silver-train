@@ -165,6 +165,7 @@ import com.netzgram.core.model.ChatMemberInfo
 import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatSummary
 import com.netzgram.core.model.DoubleTapAction
+import com.netzgram.core.model.LinkPreviewInfo
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MediaType
@@ -266,6 +267,14 @@ fun ChatScreen(
     LaunchedEffect(canSend, recordingState.isRecording) {
         if (!canSend || recordingState.isRecording) {
             showStickerDrawer = false
+            showSendOptionsMenu = false
+        }
+    }
+
+    LaunchedEffect(canSend, uiState.editingMessage, uiState.composerText) {
+        if (!canSend || uiState.editingMessage != null || uiState.composerText.isBlank()) {
+            showSendOptionsMenu = false
+            showScheduleDialog = false
         }
     }
 
@@ -550,19 +559,35 @@ fun ChatScreen(
         { rawUrl ->
             val trimmed = rawUrl.trim()
             if (trimmed.isNotEmpty()) {
-                val targetUrl = if (trimmed.startsWith("http://", ignoreCase = true) ||
-                    trimmed.startsWith("https://", ignoreCase = true)
-                ) {
-                    trimmed
-                } else {
-                    "https://$trimmed"
-                }
-                val intent = android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(targetUrl),
-                )
-                runCatching { context.startActivity(intent) }.onFailure {
-                    Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                val lower = trimmed.lowercase(Locale.US)
+                val isBlockedScheme = lower.startsWith("javascript:") ||
+                    lower.startsWith("file:") ||
+                    lower.startsWith("content:")
+                if (!isBlockedScheme) {
+                    val targetUrl = if (
+                        lower.startsWith("http://") ||
+                        lower.startsWith("https://") ||
+                        lower.startsWith("tg:") ||
+                        lower.startsWith("mailto:") ||
+                        lower.startsWith("tel:")
+                    ) {
+                        trimmed
+                    } else if ("://" in trimmed) {
+                        null
+                    } else {
+                        "https://$trimmed"
+                    }
+                    if (targetUrl != null) {
+                        val intent = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(targetUrl),
+                        )
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(context, "Unsupported link scheme", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -699,6 +724,25 @@ fun ChatScreen(
                     onClick = viewModel::onPinnedBannerClick,
                 )
             }
+        }
+
+        // Instant Translation bar (controlled by Appearance -> Auto-Translate Chats)
+        AnimatedVisibility(
+            visible = uiState.appearance.autoTranslateChats &&
+                !uiState.isTranslateBarDismissed &&
+                !uiState.isSelectionMode &&
+                !uiState.searchState.isActive &&
+                uiState.hasTranslatableMessages,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            AutoTranslateChatBanner(
+                isTranslating = uiState.isTranslatingChat,
+                isTranslated = uiState.isChatTranslated,
+                onTranslate = viewModel::translateChatMessages,
+                onShowOriginal = viewModel::clearAllTranslations,
+                onDismiss = viewModel::dismissTranslateBar,
+            )
         }
 
         AnimatedVisibility(
@@ -3874,6 +3918,104 @@ private fun DateHeaderPill(label: String) {
     }
 }
 
+@Composable
+private fun LinkPreviewCardWithMedia(
+    preview: LinkPreviewInfo,
+    mediaRepository: MediaRepository,
+    onOpenUrl: (String) -> Unit,
+) {
+    val thumb = preview.thumbnail
+    val observedThumb = thumb?.let { file ->
+        mediaRepository.observeFile(file.fileId).collectAsState(initial = file).value
+    }
+    LaunchedEffect(thumb?.fileId, observedThumb?.canBeDownloaded, observedThumb?.isDownloaded, observedThumb?.isDownloading) {
+        val state = observedThumb ?: return@LaunchedEffect
+        if (state.fileId > 0 && state.canBeDownloaded && !state.isDownloaded && !state.isDownloading) {
+            mediaRepository.downloadFile(state.fileId, priority = 10)
+        }
+    }
+    val resolvedPreview = if (observedThumb != null && observedThumb != thumb) {
+        preview.copy(thumbnail = observedThumb)
+    } else {
+        preview
+    }
+    NetzLinkPreviewCard(
+        preview = resolvedPreview,
+        onClick = onOpenUrl,
+    )
+}
+
+@Composable
+private fun AutoTranslateChatBanner(
+    isTranslating: Boolean,
+    isTranslated: Boolean,
+    onTranslate: () -> Unit,
+    onShowOriginal: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = NetzTheme.colors
+    Surface(
+        color = colors.surfaceElevated,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = null,
+                    tint = colors.neonMint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isTranslating) "Translating messages…" else if (isTranslated) "Chat translated" else "Translate this chat",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isTranslating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.neonMint,
+                    )
+                } else {
+                    TextButton(
+                        onClick = if (isTranslated) onShowOriginal else onTranslate,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = if (isTranslated) "Show Original" else "Translate",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.neonMint,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss translation bar",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBodyContent(
@@ -3909,9 +4051,10 @@ private fun MessageBodyContent(
                 )
                 if (preview != null) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    NetzLinkPreviewCard(
+                    LinkPreviewCardWithMedia(
                         preview = preview,
-                        onClick = onOpenUrl,
+                        mediaRepository = mediaRepository,
+                        onOpenUrl = onOpenUrl,
                     )
                 }
             }

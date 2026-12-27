@@ -158,6 +158,7 @@ fun ChatsScreen(
     val pullToRefreshState = rememberPullToRefreshState()
 
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
+    val latestOnOpenMessage by rememberUpdatedState(onOpenMessage)
     val latestLockedChatIds by rememberUpdatedState(uiState.lockedChatIds)
     val latestHasChatLockPin by rememberUpdatedState(uiState.hasChatLockPin)
 
@@ -168,6 +169,17 @@ fun ChatsScreen(
                 viewModel.requestPinForOpen(chat)
             } else {
                 latestOnOpenChat(chat.id)
+            }
+        }
+    }
+
+    val handleMessageClick = remember(viewModel) {
+        { message: ChatMessage ->
+            val isLocked = message.chatId in latestLockedChatIds
+            if (isLocked && latestHasChatLockPin) {
+                viewModel.requestPinForOpenMessage(message.chatId, message.id)
+            } else {
+                latestOnOpenMessage(message.chatId, message.id)
             }
         }
     }
@@ -231,7 +243,7 @@ fun ChatsScreen(
                 },
                 onMessageClick = { message ->
                     viewModel.recordRecentSearch(uiState.searchQuery)
-                    onOpenMessage(message.chatId, message.id)
+                    handleMessageClick(message)
                 },
             )
         } else {
@@ -344,7 +356,12 @@ fun ChatsScreen(
             onSubmitPin = { enteredPin ->
                 val unlockedChatId = viewModel.submitChatLockPin(enteredPin)
                 if (unlockedChatId != null) {
-                    latestOnOpenChat(unlockedChatId)
+                    val targetMessageId = (pendingAction as? PinGateAction.OpenChat)?.targetMessageId
+                    if (targetMessageId != null && targetMessageId != 0L) {
+                        latestOnOpenMessage(unlockedChatId, targetMessageId)
+                    } else {
+                        latestOnOpenChat(unlockedChatId)
+                    }
                 }
             },
         )
@@ -1031,7 +1048,11 @@ private fun SearchResultsContent(
                 }
             }
 
-            !hasResults && trimmedQuery.isNotEmpty() && !uiState.isSearching && uiState.recentSearchQueries.isEmpty() -> {
+            !hasResults && trimmedQuery.isNotEmpty() && uiState.isSearching -> {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+
+            !hasResults && trimmedQuery.isNotEmpty() && !uiState.isSearching -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -1047,7 +1068,7 @@ private fun SearchResultsContent(
             else -> {
                 GlobalSearchResultsSection(
                     result = uiState.globalSearchResult,
-                    recentQueries = uiState.recentSearchQueries,
+                    recentQueries = if (trimmedQuery.isEmpty()) uiState.recentSearchQueries else emptyList(),
                     onRecentQueryClick = onRecentQueryClick,
                     onClearRecent = onClearRecent,
                     onChatClick = onChatClick,

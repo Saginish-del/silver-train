@@ -72,7 +72,12 @@ fun NetzLinkPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val thumbPath = preview.thumbnail?.localPath?.takeIf { it.isNotBlank() }
+    val thumbFile = remember(preview.thumbnail?.localPath, preview.thumbnail?.isDownloaded) {
+        preview.thumbnail?.localPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+            ?.takeIf { it.exists() && it.length() > 0L }
+    }
 
     Surface(
         modifier = modifier
@@ -147,10 +152,10 @@ fun NetzLinkPreviewCard(
                     )
                 }
             }
-            if (thumbPath != null) {
+            if (thumbFile != null) {
                 Spacer(modifier = Modifier.width(6.dp))
                 AsyncImage(
-                    model = File(thumbPath),
+                    model = thumbFile,
                     contentDescription = preview.title.ifBlank { preview.siteName },
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -175,7 +180,7 @@ fun NetzPollCard(
     val colors = NetzTheme.colors
     val hasVoted = poll.options.any { it.isChosen }
     val showResults = hasVoted || poll.isClosed
-    val selectedIndices = remember(poll.pollId, poll.options) {
+    val selectedIndices = remember(poll.pollId, poll.options.size, hasVoted, poll.isClosed) {
         mutableStateListOf<Int>()
     }
 

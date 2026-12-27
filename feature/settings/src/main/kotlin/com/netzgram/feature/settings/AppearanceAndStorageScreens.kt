@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,15 +46,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.netzgram.core.designsystem.NetzErrorBanner
 import com.netzgram.core.designsystem.NetzTheme
 import com.netzgram.core.model.AppearanceSettings
 import com.netzgram.core.model.AutoCacheClearInterval
@@ -149,8 +156,7 @@ fun AppearanceScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -806,9 +812,22 @@ fun StorageScreen(
     onRefresh: () -> Unit,
     onClearCache: () -> Unit,
     onUpdateAutoCacheClear: (AutoCacheClearInterval) -> Unit,
+    errorMessage: String? = null,
+    snackbarMessage: String? = null,
+    onDismissError: () -> Unit = {},
+    onConsumeSnackbar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showConfirmClearDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(snackbarMessage) {
+        val msg = snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        onConsumeSnackbar()
+    }
+
     val normalizedCategories = remember(storageStats.categories) {
         buildNormalizedStorageCategories(storageStats.categories)
     }
@@ -820,6 +839,17 @@ fun StorageScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.obsidianBg,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.textPrimary,
+                    actionColor = colors.neonMint,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -871,18 +901,27 @@ fun StorageScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!errorMessage.isNullOrBlank()) {
+                item(key = "storage_error") {
+                    NetzErrorBanner(
+                        message = errorMessage,
+                        onRetry = onRefresh,
+                        onDismiss = onDismissError,
+                    )
+                }
+            }
+
             item(key = "summary") {
                 StorageSummaryCard(
                     totalBytes = totalWithCoilBytes,
                     totalFileCount = storageStats.totalFileCount,
                     cacheStats = cacheStats,
                     isClearing = isClearing,
-                    onClearCache = onClearCache,
+                    onClearCache = { showConfirmClearDialog = true },
                 )
             }
 
@@ -1001,6 +1040,47 @@ fun StorageScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showConfirmClearDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isClearing) showConfirmClearDialog = false },
+            containerColor = colors.surfaceElevated,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "Clear Local Cache?",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes ${formatStorageBytes(totalWithCoilBytes)} of cached media, avatars, and local database cache. Your cloud messages and Vault remain safe.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmClearDialog = false
+                        onClearCache()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emerald,
+                        contentColor = Color(0xFF031A12),
+                    ),
+                ) {
+                    Text("Clear Cache")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            },
+        )
     }
 }
 

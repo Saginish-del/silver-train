@@ -134,8 +134,9 @@ object VoicePlayerManager {
                             )
                         }
                     }
-                    if (completedMessageId != null) {
-                        onTrackCompleted?.invoke(completedMessageId!!)
+                    completedMessageId?.let { completedId ->
+                        AudioPlaybackMetadataStore.clearIfMessage(completedId)
+                        onTrackCompleted?.invoke(completedId)
                     }
                 }
                 player.setOnErrorListener { mp, what, extra ->
@@ -232,6 +233,7 @@ object VoicePlayerManager {
             releasePlayerLocked()
             _state.value = VoicePlaybackState(speed = speed)
         }
+        AudioPlaybackMetadataStore.clear()
     }
 
     private fun pauseLocked(player: MediaPlayer) {

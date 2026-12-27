@@ -21,6 +21,7 @@ import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.UserRepository
 import com.netzgram.core.model.VideoNoteQuality
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,7 @@ class SettingsViewModel(
     private val authRepository: AuthRepository,
     private val mediaRepository: MediaRepository,
     private val messageRepository: MessageRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -79,6 +81,7 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private var avatarObserveJob: Job? = null
+    private var storageStatsJob: Job? = null
     private var observedAvatarFileId: Int? = null
 
     init {
@@ -221,11 +224,12 @@ class SettingsViewModel(
     }
 
     fun refreshStorageStats(coilCacheDir: File? = null) {
-        viewModelScope.launch {
+        storageStatsJob?.cancel()
+        storageStatsJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingStorageStats = true) }
             val cacheStats = runCatching { settingsRepository.getCacheStats() }.getOrNull()
             val coilCacheBytes = if (coilCacheDir != null) {
-                withContext(Dispatchers.IO) { calculateDirectorySizeBytes(coilCacheDir) }
+                withContext(ioDispatcher) { calculateDirectorySizeBytes(coilCacheDir) }
             } else {
                 _uiState.value.storageStats.coilCacheBytes
             }
@@ -535,34 +539,36 @@ class SettingsViewModel(
     }
 
     fun confirmClearCache(coilCacheDir: File? = null) {
+        if (_uiState.value.isClearingCache) return
+        storageStatsJob?.cancel()
         viewModelScope.launch {
             _uiState.update { it.copy(isClearingCache = true, showClearCacheDialog = false) }
-            val result = settingsRepository.clearCache()
-            val maxAgeHours = _uiState.value.appearance.autoCacheClear.maxAgeHours
-            when (result) {
+            when (val result = settingsRepository.clearCache()) {
                 is AppResult.Success -> {
                     if (coilCacheDir != null) {
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             clearDirectoryContentsSafely(coilCacheDir)
                         }
                     }
-                    runCatching { messageRepository.optimizeStorage(maxAgeHours = maxAgeHours) }
+                    // Explicit manual cache clear prunes all non-active cached files (maxAgeHours = 0),
+                    // rather than preserving recent files under the auto-clear TTL window.
+                    runCatching { messageRepository.optimizeStorage(maxAgeHours = 0) }
                     val stats = runCatching { settingsRepository.getCacheStats() }.getOrDefault(CacheStats())
-                    val storageStats = when (val storageResult = messageRepository.getStorageStatistics()) {
-                        is AppResult.Success -> storageResult.data.copy(
-                            coilCacheBytes = if (coilCacheDir != null) {
-                                withContext(Dispatchers.IO) { calculateDirectorySizeBytes(coilCacheDir) }
-                            } else {
-                                _uiState.value.storageStats.coilCacheBytes
-                            },
-                        )
-                        is AppResult.Error -> StorageStats()
+                    val updatedCoilBytes = if (coilCacheDir != null) {
+                        withContext(ioDispatcher) { calculateDirectorySizeBytes(coilCacheDir) }
+                    } else {
+                        _uiState.value.storageStats.coilCacheBytes
                     }
-                    _uiState.update {
-                        it.copy(
+                    val storageResult = messageRepository.getStorageStatistics()
+                    _uiState.update { state ->
+                        val nextStorageStats = when (storageResult) {
+                            is AppResult.Success -> storageResult.data.copy(coilCacheBytes = updatedCoilBytes)
+                            is AppResult.Error -> state.storageStats.copy(coilCacheBytes = updatedCoilBytes)
+                        }
+                        state.copy(
                             isClearingCache = false,
                             cacheStats = stats,
-                            storageStats = storageStats,
+                            storageStats = nextStorageStats,
                             snackbarMessage = "Local cache cleared",
                         )
                     }
@@ -629,6 +635,12 @@ class SettingsViewModel(
 
     fun consumeSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    override fun onCleared() {
+        avatarObserveJob?.cancel()
+        storageStatsJob?.cancel()
+        super.onCleared()
     }
 
     companion object {

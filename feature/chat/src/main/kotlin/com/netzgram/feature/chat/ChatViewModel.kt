@@ -28,6 +28,7 @@ import com.netzgram.core.model.StickerItem
 import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.UserRepository
 import com.netzgram.core.model.toPlainText
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,6 +161,8 @@ data class ChatUiState(
     val searchState: ChatSearchState = ChatSearchState(),
     val translations: Map<Long, String> = emptyMap(),
     val translatingMessageIds: Set<Long> = emptySet(),
+    val isTranslatingChat: Boolean = false,
+    val isTranslateBarDismissed: Boolean = false,
     val mentionMembers: List<ChatMemberInfo> = emptyList(),
     val botCommands: List<BotCommandInfo> = emptyList(),
     val activeMentionQuery: String? = null,
@@ -170,6 +173,12 @@ data class ChatUiState(
 ) {
     val isSelectionMode: Boolean
         get() = selectedMessageIds.isNotEmpty()
+
+    val hasTranslatableMessages: Boolean
+        get() = messages.any { !it.isOutgoing && it.body.toPlainText().isNotBlank() }
+
+    val isChatTranslated: Boolean
+        get() = translations.isNotEmpty()
 
     val pinnedMessageIds: Set<Long>
         get() = pinnedMessages.mapTo(HashSet()) { it.id }
@@ -185,6 +194,7 @@ class ChatViewModel(
     private val mediaRepository: MediaRepository,
     private val userRepository: UserRepository,
     private val settingsRepository: NetzSettingsRepository,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState(appearance = settingsRepository.appearance.value))
@@ -209,6 +219,9 @@ class ChatViewModel(
     private var detailsLinkJob: Job? = null
     private var mentionMembersLoadJob: Job? = null
     private var botCommandsLoadJob: Job? = null
+    private var mentionAllJob: Job? = null
+    private var jumpToMessageJob: Job? = null
+    private var translateChatJob: Job? = null
     private var hasLoadedMentionMembers = false
     private var hasLoadedBotCommands = false
     private var isTypingActive = false
@@ -339,7 +352,7 @@ class ChatViewModel(
                 .collect { list ->
                     val chatKind = _uiState.value.chat?.kind
                     val showSeconds = _uiState.value.appearance.showTimeWithSeconds
-                    val computed = withContext(Dispatchers.Default) {
+                    val computed = withContext(computeDispatcher) {
                         val sorted = list.sortedWith(
                             compareBy<ChatMessage> { it.dateEpochSec }.thenBy { it.id },
                         )
@@ -383,7 +396,7 @@ class ChatViewModel(
     ) {
         timelineJob?.cancel()
         timelineJob = viewModelScope.launch {
-            val timeline = withContext(Dispatchers.Default) {
+            val timeline = withContext(computeDispatcher) {
                 buildReversedTimelineItems(messages, chatKind, showTimeWithSeconds)
             }
             lastTimelineChatKind = chatKind
@@ -646,6 +659,10 @@ class ChatViewModel(
                 composerText = withoutTrigger,
                 activeMentionQuery = null,
             )
+        }
+        scheduleDraftSave()
+        if (withoutTrigger.isBlank()) {
+            stopTypingIfNeeded()
         }
         mentionAllGroupMembers()
     }
@@ -1089,13 +1106,22 @@ class ChatViewModel(
 
     fun clearEdit() {
         val restoredDraft = lastSavedDraftText.orEmpty()
+        val isGroup = isGroupChatKind(_uiState.value.chat?.kind)
+        val mentionQuery = if (isGroup) extractActiveMentionQuery(restoredDraft) else null
+        val botCommandQuery = extractActiveBotCommandQuery(restoredDraft)
         _uiState.update {
             it.copy(
                 editingMessage = null,
                 composerText = restoredDraft,
-                activeMentionQuery = if (isGroupChatKind(it.chat?.kind)) extractActiveMentionQuery(restoredDraft) else null,
-                activeBotCommandQuery = extractActiveBotCommandQuery(restoredDraft),
+                activeMentionQuery = mentionQuery,
+                activeBotCommandQuery = botCommandQuery,
             )
+        }
+        if (mentionQuery != null) {
+            ensureMentionMembersLoaded()
+        }
+        if (botCommandQuery != null) {
+            ensureBotCommandsLoaded()
         }
     }
 
@@ -1643,6 +1669,88 @@ class ChatViewModel(
         }
     }
 
+    fun translateChatMessages() {
+        if (_uiState.value.isTranslatingChat) return
+        val existing = _uiState.value.translations
+        val candidates = _uiState.value.messages
+            .asReversed()
+            .filter { !it.isOutgoing && it.id !in existing && it.body.toPlainText().isNotBlank() }
+            .take(AUTO_TRANSLATE_BATCH_LIMIT)
+        if (candidates.isEmpty()) return
+
+        val targetLang = Locale.getDefault().language.ifBlank { "ru" }
+        translateChatJob?.cancel()
+        translateChatJob = viewModelScope.launch {
+            _uiState.update { it.copy(isTranslatingChat = true) }
+            var translatedAny = false
+            var lastError: String? = null
+            try {
+                for (msg in candidates) {
+                    val plainText = msg.body.toPlainText().trim()
+                    if (plainText.isEmpty()) continue
+                    _uiState.update { it.copy(translatingMessageIds = it.translatingMessageIds + msg.id) }
+                    when (val result = messageRepository.translateText(plainText, targetLang)) {
+                        is AppResult.Success -> {
+                            val translated = result.data.trim()
+                            if (translated.isNotEmpty()) {
+                                translatedAny = true
+                            }
+                            _uiState.update { state ->
+                                state.copy(
+                                    translatingMessageIds = state.translatingMessageIds - msg.id,
+                                    translations = if (translated.isNotEmpty()) {
+                                        state.translations + (msg.id to translated)
+                                    } else {
+                                        state.translations
+                                    },
+                                )
+                            }
+                        }
+                        is AppResult.Error -> {
+                            lastError = result.message
+                            _uiState.update { state ->
+                                state.copy(translatingMessageIds = state.translatingMessageIds - msg.id)
+                            }
+                        }
+                    }
+                }
+                if (!translatedAny && !lastError.isNullOrBlank()) {
+                    _uiState.update { it.copy(errorMessage = lastError) }
+                }
+            } finally {
+                _uiState.update { state ->
+                    state.copy(
+                        isTranslatingChat = false,
+                        translatingMessageIds = state.translatingMessageIds - candidates.map { it.id }.toSet(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearAllTranslations() {
+        translateChatJob?.cancel()
+        translateChatJob = null
+        _uiState.update {
+            it.copy(
+                translations = emptyMap(),
+                translatingMessageIds = emptySet(),
+                isTranslatingChat = false,
+            )
+        }
+    }
+
+    fun dismissTranslateBar() {
+        translateChatJob?.cancel()
+        translateChatJob = null
+        _uiState.update {
+            it.copy(
+                isTranslateBarDismissed = true,
+                isTranslatingChat = false,
+            )
+        }
+    }
+
     // --- Message Details ---
 
     fun openMessageDetails(message: ChatMessage) {
@@ -1704,7 +1812,8 @@ class ChatViewModel(
     }
 
     fun mentionAllGroupMembers() {
-        viewModelScope.launch {
+        mentionAllJob?.cancel()
+        mentionAllJob = viewModelScope.launch {
             when (val result = chatRepository.getChatMembers(chatId, query = "", limit = 50)) {
                 is AppResult.Success -> {
                     val mentions = result.data
@@ -1730,6 +1839,7 @@ class ChatViewModel(
         highlight: Boolean = true,
         fallbackToOldest: Boolean = false,
     ) {
+        jumpToMessageJob?.cancel()
         val request = ScrollRequest(
             targetMessageId = messageId,
             highlight = highlight,
@@ -1742,7 +1852,7 @@ class ChatViewModel(
         }
 
         _uiState.update { it.copy(pendingScrollRequest = request) }
-        viewModelScope.launch {
+        jumpToMessageJob = viewModelScope.launch {
             messageRepository.loadHistory(chatId, fromMessageId = messageId + 1L, limit = HISTORY_PAGE_SIZE)
             delay(180L)
             if (_uiState.value.messages.none { it.id == messageId }) {
@@ -1806,6 +1916,9 @@ class ChatViewModel(
         timelineJob?.cancel()
         mentionMembersLoadJob?.cancel()
         botCommandsLoadJob?.cancel()
+        mentionAllJob?.cancel()
+        jumpToMessageJob?.cancel()
+        translateChatJob?.cancel()
         senderAvatarJobs.values.forEach { it.cancel() }
         senderAvatarJobs.clear()
 
@@ -1836,6 +1949,7 @@ class ChatViewModel(
 
     companion object {
         private const val HISTORY_PAGE_SIZE = 40
+        private const val AUTO_TRANSLATE_BATCH_LIMIT = 20
         private const val TYPING_DEBOUNCE_MS = 4000L
         private const val DRAFT_DEBOUNCE_MS = 800L
         private const val SEARCH_DEBOUNCE_MS = 300L

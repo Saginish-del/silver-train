@@ -77,6 +77,7 @@ import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 enum class ProfileTab(val label: String) {
     MEDIA("Media"),
@@ -179,21 +180,36 @@ fun ChatProfileSharedMediaSection(
         if (selectedTab == ProfileTab.MEMBERS) {
             if (membersState is TabLoadState.Idle) {
                 membersState = TabLoadState.Loading
-                membersState = when (val result = chatRepository.getChatMembers(chatId)) {
-                    is AppResult.Success -> TabLoadState.Content(result.data)
-                    is AppResult.Error -> TabLoadState.Error(result.message)
+                membersState = try {
+                    when (val result = chatRepository.getChatMembers(chatId)) {
+                        is AppResult.Success -> TabLoadState.Content(result.data.distinctBy { it.userId })
+                        is AppResult.Error -> TabLoadState.Error(result.message)
+                    }
+                } catch (e: CancellationException) {
+                    if (membersState is TabLoadState.Loading) {
+                        membersState = TabLoadState.Idle
+                    }
+                    throw e
                 }
             }
         } else {
-            val filter = selectedTab.toSharedMediaFilter() ?: return@LaunchedEffect
-            val current = mediaTabCache[selectedTab] ?: TabLoadState.Idle
+            val tab = selectedTab
+            val filter = tab.toSharedMediaFilter() ?: return@LaunchedEffect
+            val current = mediaTabCache[tab] ?: TabLoadState.Idle
             if (current is TabLoadState.Idle) {
-                mediaTabCache[selectedTab] = TabLoadState.Loading
-                mediaTabCache[selectedTab] = when (
-                    val result = messageRepository.searchSharedMedia(chatId = chatId, filter = filter)
-                ) {
-                    is AppResult.Success -> TabLoadState.Content(result.data)
-                    is AppResult.Error -> TabLoadState.Error(result.message)
+                mediaTabCache[tab] = TabLoadState.Loading
+                mediaTabCache[tab] = try {
+                    when (
+                        val result = messageRepository.searchSharedMedia(chatId = chatId, filter = filter)
+                    ) {
+                        is AppResult.Success -> TabLoadState.Content(result.data.distinctBy { it.id })
+                        is AppResult.Error -> TabLoadState.Error(result.message)
+                    }
+                } catch (e: CancellationException) {
+                    if (mediaTabCache[tab] is TabLoadState.Loading) {
+                        mediaTabCache[tab] = TabLoadState.Idle
+                    }
+                    throw e
                 }
             }
         }

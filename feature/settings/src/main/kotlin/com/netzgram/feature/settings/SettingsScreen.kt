@@ -118,6 +118,7 @@ import com.netzgram.core.model.NetzCoreFeatureState
 import com.netzgram.core.model.UserPresence
 import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.VideoNoteQuality
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -134,6 +135,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = NetzTheme.colors
     val context = LocalContext.current
+    val coilCacheDir = remember(context) { File(context.cacheDir, "coil_image_cache") }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -319,7 +321,7 @@ fun SettingsScreen(
         ConfirmClearCacheDialog(
             stats = uiState.cacheStats,
             onDismiss = { viewModel.dismissClearCacheDialog() },
-            onConfirm = { viewModel.confirmClearCache() },
+            onConfirm = { viewModel.confirmClearCache(coilCacheDir) },
         )
     }
 

@@ -1236,7 +1236,7 @@ private fun VaultEditedCard(
                             val nextText = if (idx < chronologicalRevisions.lastIndex) {
                                 chronologicalRevisions[idx + 1].previousText
                             } else {
-                                plainText
+                                currentPreviewText
                             }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),

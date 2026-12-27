@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +49,7 @@ import java.io.File
 private object NetzRoutes {
     const val AUTH = "auth"
     const val CHATS = "chats"
-    const val CHAT = "chat/{chatId}"
+    const val CHAT = "chat/{chatId}?targetMessageId={targetMessageId}"
     const val CHAT_PROFILE = "chat_profile/{chatId}"
     const val SETTINGS = "settings"
     const val APPEARANCE = "settings/appearance"
@@ -59,7 +58,8 @@ private object NetzRoutes {
     const val ARG_CHAT_ID = "chatId"
     const val ARG_TARGET_MESSAGE_ID = "targetMessageId"
 
-    fun chatRoute(chatId: Long): String = "chat/$chatId"
+    fun chatRoute(chatId: Long, targetMessageId: Long = 0L): String =
+        if (targetMessageId != 0L) "chat/$chatId?targetMessageId=$targetMessageId" else "chat/$chatId"
     fun chatProfileRoute(chatId: Long): String = "chat_profile/$chatId"
 }
 
@@ -98,6 +98,8 @@ fun NetzgramNavHost(
             is AuthState.MissingCredentials,
             is AuthState.Closed,
             -> {
+                VoicePlayerManager.stop()
+                AudioPlaybackMetadataStore.clear()
                 if (currentRoute != NetzRoutes.AUTH) {
                     navController.navigate(NetzRoutes.AUTH) {
                         popUpTo(navController.graph.id) { inclusive = true }
@@ -105,9 +107,13 @@ fun NetzgramNavHost(
                     }
                 }
             }
-            is AuthState.Initializing,
             is AuthState.LoggingOut,
             is AuthState.Closing,
+            -> {
+                VoicePlayerManager.stop()
+                AudioPlaybackMetadataStore.clear()
+            }
+            is AuthState.Initializing,
             -> Unit
         }
     }
@@ -124,16 +130,15 @@ fun NetzgramNavHost(
         Column(modifier = Modifier.fillMaxSize()) {
             if (showMiniPlayer) {
                 GlobalMiniPlayerBar(
-                    modifier = if (isMiniPlayerVisible) {
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                    } else {
-                        Modifier.fillMaxWidth()
-                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    applyStatusBarsPadding = true,
                     onOpenChat = activeAudioChatId?.let { targetChatId ->
                         {
-                            val currentChatId = backStackEntry?.arguments?.getLong(NetzRoutes.ARG_CHAT_ID)
+                            val currentChatId = if (currentRoute == NetzRoutes.CHAT) {
+                                backStackEntry?.arguments?.getLong(NetzRoutes.ARG_CHAT_ID)
+                            } else {
+                                null
+                            }
                             if (currentRoute != NetzRoutes.CHAT || currentChatId != targetChatId) {
                                 navController.navigate(NetzRoutes.chatRoute(targetChatId)) {
                                     launchSingleTop = true
@@ -212,6 +217,11 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenMessage = { chatId, messageId ->
+                        navController.navigate(NetzRoutes.chatRoute(chatId, messageId)) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenSettings = {
                         navController.navigate(NetzRoutes.SETTINGS) {
                             launchSingleTop = true
@@ -225,6 +235,10 @@ fun NetzgramNavHost(
                 arguments = listOf(
                     navArgument(NetzRoutes.ARG_CHAT_ID) {
                         type = NavType.LongType
+                    },
+                    navArgument(NetzRoutes.ARG_TARGET_MESSAGE_ID) {
+                        type = NavType.LongType
+                        defaultValue = 0L
                     },
                 ),
             ) { entry ->
@@ -241,7 +255,7 @@ fun NetzgramNavHost(
                     ),
                 )
                 val targetMessageId by entry.savedStateHandle
-                    .getStateFlow<Long?>(NetzRoutes.ARG_TARGET_MESSAGE_ID, null)
+                    .getStateFlow(NetzRoutes.ARG_TARGET_MESSAGE_ID, 0L)
                     .collectAsStateWithLifecycle()
                 ChatScreen(
                     viewModel = chatViewModel,
@@ -252,9 +266,9 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
-                    initialTargetMessageId = targetMessageId,
+                    initialTargetMessageId = targetMessageId.takeIf { it != 0L },
                     onInitialTargetConsumed = {
-                        entry.savedStateHandle.remove<Long>(NetzRoutes.ARG_TARGET_MESSAGE_ID)
+                        entry.savedStateHandle[NetzRoutes.ARG_TARGET_MESSAGE_ID] = 0L
                     },
                 )
             }
@@ -381,6 +395,10 @@ fun NetzgramNavHost(
                     onRefresh = { settingsViewModel.refreshStorageStats(coilCacheDir) },
                     onClearCache = { settingsViewModel.confirmClearCache(coilCacheDir) },
                     onUpdateAutoCacheClear = settingsViewModel::updateAutoCacheClear,
+                    errorMessage = uiState.errorMessage,
+                    snackbarMessage = uiState.snackbarMessage,
+                    onDismissError = settingsViewModel::dismissError,
+                    onConsumeSnackbar = settingsViewModel::consumeSnackbar,
                 )
             }
 

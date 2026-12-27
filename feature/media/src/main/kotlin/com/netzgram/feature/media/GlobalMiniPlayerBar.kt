@@ -1,8 +1,10 @@
 package com.netzgram.feature.media
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,6 +102,15 @@ object AudioPlaybackMetadataStore {
         activeSource.value = null
     }
 
+    fun clearIfMessage(messageId: Long) {
+        if (metadata.value?.messageId == messageId) {
+            metadata.value = null
+        }
+        if (activeSource.value?.messageId == messageId) {
+            activeSource.value = null
+        }
+    }
+
     fun updateChatId(messageId: Long, chatId: Long) {
         val current = metadata.value
         if (current != null && current.messageId == messageId && current.chatId != chatId) {
@@ -107,9 +119,15 @@ object AudioPlaybackMetadataStore {
     }
 }
 
+private class LastActiveAudioSnapshot(
+    var state: VoicePlaybackState,
+    var meta: AudioTrackMeta?,
+)
+
 @Composable
 fun GlobalMiniPlayerBar(
     modifier: Modifier = Modifier,
+    applyStatusBarsPadding: Boolean = false,
     onOpenChat: (() -> Unit)? = null,
     onTogglePlayPause: (() -> Unit)? = null,
 ) {
@@ -120,25 +138,29 @@ fun GlobalMiniPlayerBar(
 
     val isVisible = playbackState.activeMessageId != null
 
-    // Keep last active snapshot so exit animation renders smoothly without flashing blanks.
-    var lastActiveState by remember { mutableStateOf(playbackState) }
-    var lastActiveMeta by remember { mutableStateOf<AudioTrackMeta?>(null) }
+    // Keep last active snapshot in a plain holder so exit animation renders smoothly without
+    // triggering redundant SnapshotState recompositions on every 80ms progress tick.
+    val snapshotHolder = remember { LastActiveAudioSnapshot(playbackState, null) }
     if (playbackState.activeMessageId != null) {
-        lastActiveState = playbackState
-        lastActiveMeta = currentMeta?.takeIf { it.messageId == playbackState.activeMessageId }
+        snapshotHolder.state = playbackState
+        snapshotHolder.meta = currentMeta?.takeIf { it.messageId == playbackState.activeMessageId }
     }
 
     AnimatedVisibility(
         visible = isVisible,
-        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+        enter = expandVertically(expandFrom = Alignment.Top) +
+            slideInVertically(initialOffsetY = { -it }) +
+            fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) +
+            slideOutVertically(targetOffsetY = { -it }) +
+            fadeOut(),
         modifier = modifier,
     ) {
-        val state = if (playbackState.activeMessageId != null) playbackState else lastActiveState
+        val state = if (playbackState.activeMessageId != null) playbackState else snapshotHolder.state
         val meta = if (playbackState.activeMessageId != null) {
             currentMeta?.takeIf { it.messageId == state.activeMessageId }
         } else {
-            lastActiveMeta
+            snapshotHolder.meta
         }
         val activeMessageId = state.activeMessageId
         val matchingSource = activeSource?.takeIf { it.messageId == activeMessageId }
@@ -160,15 +182,21 @@ fun GlobalMiniPlayerBar(
         var dragProgress by remember { mutableFloatStateOf(0f) }
         val displayedProgress = if (isDragging) dragProgress else state.progress
 
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = colors.surfaceElevated,
-            border = BorderStroke(1.dp, colors.border),
-            shadowElevation = 6.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .background(colors.obsidianBg)
+                .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier),
         ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceElevated,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -388,6 +416,7 @@ fun GlobalMiniPlayerBar(
                     }
                 }
             }
+        }
         }
     }
 }

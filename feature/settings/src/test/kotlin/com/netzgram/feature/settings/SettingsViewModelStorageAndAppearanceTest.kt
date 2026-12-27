@@ -31,6 +31,7 @@ import com.netzgram.core.model.VaultDeletedMessage
 import com.netzgram.core.model.VaultEditedMessage
 import com.netzgram.core.model.VideoNoteQuality
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -79,6 +80,7 @@ class SettingsViewModelStorageAndAppearanceTest {
         override val appearance: StateFlow<AppearanceSettings> = _appearance.asStateFlow()
         var cacheStats = CacheStats(cachedChatsCount = 4, cachedMessagesCount = 20, cachedUsersCount = 8, mediaCacheBytes = 1024L)
         var clearCacheCalls = 0
+        var clearCacheGate: CompletableDeferred<Unit>? = null
 
         override suspend fun updateAccent(accent: EmeraldAccent) {
             _appearance.update { it.copy(accent = accent) }
@@ -130,6 +132,7 @@ class SettingsViewModelStorageAndAppearanceTest {
         override suspend fun getCacheStats(): CacheStats = cacheStats
         override suspend fun clearCache(): AppResult<Unit> {
             clearCacheCalls++
+            clearCacheGate?.await()
             cacheStats = CacheStats()
             return AppResult.Success(Unit)
         }
@@ -173,6 +176,7 @@ class SettingsViewModelStorageAndAppearanceTest {
             ),
         )
         var lastOptimizeMaxAgeHours: Int? = null
+        val optimizeMaxAgeHistory = mutableListOf<Int>()
         var optimizeCalls = 0
 
         override fun observeMessages(chatId: Long): Flow<List<ChatMessage>> = flowOf(emptyList())
@@ -284,6 +288,7 @@ class SettingsViewModelStorageAndAppearanceTest {
         override suspend fun optimizeStorage(maxAgeHours: Int): AppResult<Unit> {
             optimizeCalls++
             lastOptimizeMaxAgeHours = maxAgeHours
+            optimizeMaxAgeHistory.add(maxAgeHours)
             return AppResult.Success(Unit)
         }
         override fun observeEditHistory(chatId: Long, messageId: Long): Flow<List<MessageEditRevision>> =
@@ -310,6 +315,7 @@ class SettingsViewModelStorageAndAppearanceTest {
             authRepository = FakeAuthRepository(),
             mediaRepository = FakeMediaRepository(),
             messageRepository = messageRepo,
+            ioDispatcher = testDispatcher,
         )
     }
 
@@ -337,13 +343,6 @@ class SettingsViewModelStorageAndAppearanceTest {
 
         viewModel.refreshStorageStats(coilDir)
         advanceUntilIdle()
-        // Allow Dispatchers.IO directory size calculation to finish on JVM thread pool.
-        val deadline = System.currentTimeMillis() + 2_000L
-        while (viewModel.uiState.value.isLoadingStorageStats && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10L)
-            advanceUntilIdle()
-        }
-        advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertFalse(state.isLoadingStorageStats)
@@ -353,7 +352,23 @@ class SettingsViewModelStorageAndAppearanceTest {
     }
 
     @Test
-    fun confirmClearCache_clearsCoilDirAndOptimizesTdlibStorage() = runTest(testDispatcher) {
+    fun refreshStorageStats_onError_setsErrorAndPreservesCoilBytes() = runTest(testDispatcher) {
+        val coilDir = tempFolder.newFolder("coil_err_cache")
+        File(coilDir, "thumb.bin").writeBytes(ByteArray(384))
+        messageRepo.storageStatsResult = AppResult.Error(code = 500, message = "Storage backend offline")
+        advanceUntilIdle()
+
+        viewModel.refreshStorageStats(coilDir)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoadingStorageStats)
+        assertEquals(384L, state.storageStats.coilCacheBytes)
+        assertEquals("Storage backend offline", state.errorMessage)
+    }
+
+    @Test
+    fun confirmClearCache_clearsCoilDirAndUsesZeroMaxAgeEvenWhenTtlConfigured() = runTest(testDispatcher) {
         val coilDir = tempFolder.newFolder("coil_image_cache")
         File(coilDir, "avatar.bin").writeBytes(ByteArray(256))
         messageRepo.storageStatsResult = AppResult.Success(StorageStats())
@@ -361,21 +376,55 @@ class SettingsViewModelStorageAndAppearanceTest {
 
         viewModel.updateAutoCacheClear(AutoCacheClearInterval.ONE_WEEK)
         advanceUntilIdle()
-        assertEquals(168, messageRepo.lastOptimizeMaxAgeHours)
+        assertEquals(listOf(168), messageRepo.optimizeMaxAgeHistory)
 
         viewModel.confirmClearCache(coilDir)
         advanceUntilIdle()
-        val deadline = System.currentTimeMillis() + 2_000L
-        while (viewModel.uiState.value.isClearingCache && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10L)
-            advanceUntilIdle()
-        }
-        advanceUntilIdle()
 
         assertEquals(1, settingsRepo.clearCacheCalls)
-        assertEquals(2, messageRepo.optimizeCalls)
+        assertEquals(listOf(168, 0), messageRepo.optimizeMaxAgeHistory)
         assertEquals(0L, viewModel.uiState.value.storageStats.coilCacheBytes)
         assertTrue(coilDir.listFiles().isNullOrEmpty())
         assertEquals("Local cache cleared", viewModel.uiState.value.snackbarMessage)
+    }
+
+    @Test
+    fun confirmClearCache_whenStatsReloadFails_preservesTdlibStatsAndUpdatesCoilBytes() = runTest(testDispatcher) {
+        val coilDir = tempFolder.newFolder("coil_reload_fail")
+        File(coilDir, "avatar.bin").writeBytes(ByteArray(128))
+        advanceUntilIdle()
+
+        viewModel.refreshStorageStats(coilDir)
+        advanceUntilIdle()
+        assertEquals(2048L, viewModel.uiState.value.storageStats.totalSizeBytes)
+        assertEquals(128L, viewModel.uiState.value.storageStats.coilCacheBytes)
+
+        messageRepo.storageStatsResult = AppResult.Error(code = 500, message = "Reload failed")
+        viewModel.confirmClearCache(coilDir)
+        advanceUntilIdle()
+
+        assertEquals(2048L, viewModel.uiState.value.storageStats.totalSizeBytes)
+        assertEquals(0L, viewModel.uiState.value.storageStats.coilCacheBytes)
+        assertFalse(viewModel.uiState.value.isClearingCache)
+    }
+
+    @Test
+    fun confirmClearCache_ignoresReentrantTapWhileAlreadyClearing() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        settingsRepo.clearCacheGate = gate
+        advanceUntilIdle()
+
+        viewModel.confirmClearCache()
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.isClearingCache)
+
+        viewModel.confirmClearCache()
+        testScheduler.runCurrent()
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, settingsRepo.clearCacheCalls)
+        assertFalse(viewModel.uiState.value.isClearingCache)
     }
 }
