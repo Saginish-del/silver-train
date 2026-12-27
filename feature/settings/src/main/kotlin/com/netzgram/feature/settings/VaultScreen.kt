@@ -1233,6 +1233,11 @@ private fun VaultEditedCard(
                             val revTimestamp = remember(revision.editedAtEpochSec) {
                                 formatVaultTimestamp(revision.editedAtEpochSec)
                             }
+                            val nextText = if (idx < chronologicalRevisions.lastIndex) {
+                                chronologicalRevisions[idx + 1].previousText
+                            } else {
+                                currentPreviewText
+                            }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
@@ -1266,10 +1271,10 @@ private fun VaultEditedCard(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = revision.previousText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textSecondary,
+                                    VaultEditDiffView(
+                                        oldText = revision.previousText,
+                                        newText = nextText,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }

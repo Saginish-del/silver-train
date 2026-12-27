@@ -5,11 +5,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -29,21 +35,31 @@ import com.netzgram.feature.chat.ChatScreen
 import com.netzgram.feature.chat.ChatViewModel
 import com.netzgram.feature.chats.ChatsScreen
 import com.netzgram.feature.chats.ChatsViewModel
+import com.netzgram.feature.media.AudioPlaybackMetadataStore
+import com.netzgram.feature.media.GlobalMiniPlayerBar
+import com.netzgram.feature.media.VoicePlayerManager
+import com.netzgram.feature.settings.AppearanceScreen
 import com.netzgram.feature.settings.SettingsScreen
 import com.netzgram.feature.settings.SettingsViewModel
+import com.netzgram.feature.settings.StorageScreen
 import com.netzgram.feature.settings.VaultScreen
 import com.netzgram.feature.settings.VaultViewModel
+import java.io.File
 
 private object NetzRoutes {
     const val AUTH = "auth"
     const val CHATS = "chats"
-    const val CHAT = "chat/{chatId}"
+    const val CHAT = "chat/{chatId}?targetMessageId={targetMessageId}"
     const val CHAT_PROFILE = "chat_profile/{chatId}"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "settings/appearance"
+    const val STORAGE = "settings/storage"
     const val VAULT = "vault"
     const val ARG_CHAT_ID = "chatId"
+    const val ARG_TARGET_MESSAGE_ID = "targetMessageId"
 
-    fun chatRoute(chatId: Long): String = "chat/$chatId"
+    fun chatRoute(chatId: Long, targetMessageId: Long = 0L): String =
+        if (targetMessageId != 0L) "chat/$chatId?targetMessageId=$targetMessageId" else "chat/$chatId"
     fun chatProfileRoute(chatId: Long): String = "chat_profile/$chatId"
 }
 
@@ -57,6 +73,13 @@ fun NetzgramNavHost(
     val connectionStatus by container.authRepository.connectionStatus.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val playbackState by VoicePlayerManager.state.collectAsStateWithLifecycle()
+    val audioMeta by AudioPlaybackMetadataStore.metadata.collectAsStateWithLifecycle()
+    val activeAudioChatId = audioMeta
+        ?.takeIf { it.messageId == playbackState.activeMessageId }
+        ?.chatId
+    val showMiniPlayer = authState is AuthState.Ready && currentRoute != NetzRoutes.AUTH
+    val isMiniPlayerVisible = showMiniPlayer && playbackState.activeMessageId != null
 
     LaunchedEffect(authState, currentRoute) {
         when (authState) {
@@ -75,6 +98,8 @@ fun NetzgramNavHost(
             is AuthState.MissingCredentials,
             is AuthState.Closed,
             -> {
+                VoicePlayerManager.stop()
+                AudioPlaybackMetadataStore.clear()
                 if (currentRoute != NetzRoutes.AUTH) {
                     navController.navigate(NetzRoutes.AUTH) {
                         popUpTo(navController.graph.id) { inclusive = true }
@@ -82,9 +107,13 @@ fun NetzgramNavHost(
                     }
                 }
             }
-            is AuthState.Initializing,
             is AuthState.LoggingOut,
             is AuthState.Closing,
+            -> {
+                VoicePlayerManager.stop()
+                AudioPlaybackMetadataStore.clear()
+            }
+            is AuthState.Initializing,
             -> Unit
         }
     }
@@ -98,10 +127,37 @@ fun NetzgramNavHost(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = NetzRoutes.AUTH,
-            modifier = Modifier.fillMaxSize(),
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showMiniPlayer) {
+                GlobalMiniPlayerBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    applyStatusBarsPadding = true,
+                    onOpenChat = activeAudioChatId?.let { targetChatId ->
+                        {
+                            val currentChatId = if (currentRoute == NetzRoutes.CHAT) {
+                                backStackEntry?.arguments?.getLong(NetzRoutes.ARG_CHAT_ID)
+                            } else {
+                                null
+                            }
+                            if (currentRoute != NetzRoutes.CHAT || currentChatId != targetChatId) {
+                                navController.navigate(NetzRoutes.chatRoute(targetChatId)) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            NavHost(
+                navController = navController,
+                startDestination = NetzRoutes.AUTH,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .consumeWindowInsets(
+                        if (isMiniPlayerVisible) WindowInsets.statusBars else WindowInsets(0),
+                    ),
             enterTransition = {
                 fadeIn(animationSpec = tween(220)) +
                     slideIntoContainer(
@@ -151,12 +207,18 @@ fun NetzgramNavHost(
                         userRepository = container.userRepository,
                         mediaRepository = container.mediaRepository,
                         settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
                     ),
                 )
                 ChatsScreen(
                     viewModel = chatsViewModel,
                     onOpenChat = { chatId ->
                         navController.navigate(NetzRoutes.chatRoute(chatId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenMessage = { chatId, messageId ->
+                        navController.navigate(NetzRoutes.chatRoute(chatId, messageId)) {
                             launchSingleTop = true
                         }
                     },
@@ -174,6 +236,10 @@ fun NetzgramNavHost(
                     navArgument(NetzRoutes.ARG_CHAT_ID) {
                         type = NavType.LongType
                     },
+                    navArgument(NetzRoutes.ARG_TARGET_MESSAGE_ID) {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    },
                 ),
             ) { entry ->
                 val chatId = entry.arguments?.getLong(NetzRoutes.ARG_CHAT_ID) ?: return@composable
@@ -188,6 +254,9 @@ fun NetzgramNavHost(
                         settingsRepository = container.settingsRepository,
                     ),
                 )
+                val targetMessageId by entry.savedStateHandle
+                    .getStateFlow(NetzRoutes.ARG_TARGET_MESSAGE_ID, 0L)
+                    .collectAsStateWithLifecycle()
                 ChatScreen(
                     viewModel = chatViewModel,
                     mediaRepository = container.mediaRepository,
@@ -196,6 +265,10 @@ fun NetzgramNavHost(
                         navController.navigate(NetzRoutes.chatProfileRoute(chatId)) {
                             launchSingleTop = true
                         }
+                    },
+                    initialTargetMessageId = targetMessageId.takeIf { it != 0L },
+                    onInitialTargetConsumed = {
+                        entry.savedStateHandle[NetzRoutes.ARG_TARGET_MESSAGE_ID] = 0L
                     },
                 )
             }
@@ -221,6 +294,14 @@ fun NetzgramNavHost(
                 ChatProfileScreen(
                     viewModel = profileViewModel,
                     onNavigateBack = { navController.popBackStack() },
+                    chatRepository = container.chatRepository,
+                    messageRepository = container.messageRepository,
+                    onOpenMessage = { messageId ->
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(NetzRoutes.ARG_TARGET_MESSAGE_ID, messageId)
+                        navController.popBackStack()
+                    },
                 )
             }
 
@@ -243,6 +324,81 @@ fun NetzgramNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenAppearance = {
+                        navController.navigate(NetzRoutes.APPEARANCE) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenStorage = {
+                        navController.navigate(NetzRoutes.STORAGE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(route = NetzRoutes.APPEARANCE) {
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
+                        authRepository = container.authRepository,
+                        mediaRepository = container.mediaRepository,
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+                AppearanceScreen(
+                    appearance = uiState.appearance,
+                    onBack = { navController.popBackStack() },
+                    onUpdateThemeAmoled = settingsViewModel::updateTrueAmoled,
+                    onUpdateAccent = settingsViewModel::updateAccent,
+                    onUpdateBubbleCornerRadius = settingsViewModel::updateBubbleCornerRadius,
+                    onUpdateFontScale = settingsViewModel::updateFontScale,
+                    onUpdateStickerSize = settingsViewModel::updateStickerSize,
+                    onUpdateShowSeconds = settingsViewModel::updateShowTimeWithSeconds,
+                    onUpdateHidePhone = settingsViewModel::updateHidePhoneNumber,
+                    onUpdateDoubleTapAction = settingsViewModel::updateDoubleTapAction,
+                    onUpdateDisableVoiceAutoplay = settingsViewModel::updateDisableNextVoiceAutoplay,
+                    onUpdateCompactMenu = settingsViewModel::updateCompactMessageMenu,
+                    onUpdateAutoTranslate = settingsViewModel::updateAutoTranslateChats,
+                )
+            }
+
+            composable(route = NetzRoutes.STORAGE) {
+                val context = LocalContext.current
+                val coilCacheDir = androidx.compose.runtime.remember(context) {
+                    File(context.cacheDir, "coil_image_cache")
+                }
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userRepository = container.userRepository,
+                        settingsRepository = container.settingsRepository,
+                        netzCoreRegistry = container.netzCoreRegistry,
+                        authRepository = container.authRepository,
+                        mediaRepository = container.mediaRepository,
+                        messageRepository = container.messageRepository,
+                    ),
+                )
+                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    settingsViewModel.refreshStorageStats(coilCacheDir)
+                }
+                StorageScreen(
+                    storageStats = uiState.storageStats,
+                    cacheStats = uiState.cacheStats,
+                    autoCacheClear = uiState.appearance.autoCacheClear,
+                    isLoading = uiState.isLoadingStorageStats,
+                    isClearing = uiState.isClearingCache,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = { settingsViewModel.refreshStorageStats(coilCacheDir) },
+                    onClearCache = { settingsViewModel.confirmClearCache(coilCacheDir) },
+                    onUpdateAutoCacheClear = settingsViewModel::updateAutoCacheClear,
+                    errorMessage = uiState.errorMessage,
+                    snackbarMessage = uiState.snackbarMessage,
+                    onDismissError = settingsViewModel::dismissError,
+                    onConsumeSnackbar = settingsViewModel::consumeSnackbar,
                 )
             }
 
@@ -261,6 +417,7 @@ fun NetzgramNavHost(
                         }
                     },
                 )
+            }
             }
         }
 

@@ -12,9 +12,12 @@ import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatRepository
 import com.netzgram.core.model.ChatSummary
 import com.netzgram.core.model.ConnectionStatus
+import com.netzgram.core.model.GlobalSearchResult
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MessageRepository
+import com.netzgram.core.model.NetzCoreFeatureState
+import com.netzgram.core.model.NetzCoreRegistry
 import com.netzgram.core.model.NetzSettingsRepository
 import com.netzgram.core.model.TelegramChatFolder
 import com.netzgram.core.model.UserProfile
@@ -26,6 +29,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -108,7 +112,10 @@ sealed interface PinGateAction {
     val chat: ChatSummary
 
     @Immutable
-    data class OpenChat(override val chat: ChatSummary) : PinGateAction
+    data class OpenChat(
+        override val chat: ChatSummary,
+        val targetMessageId: Long? = null,
+    ) : PinGateAction
 
     @Immutable
     data class UnlockChat(override val chat: ChatSummary) : PinGateAction
@@ -134,6 +141,8 @@ data class ChatsUiState(
     val searchQuery: String = "",
     val localSearchResults: List<ChatRowUiModel> = emptyList(),
     val globalSearchResults: List<ChatRowUiModel> = emptyList(),
+    val messageSearchResults: List<ChatMessage> = emptyList(),
+    val recentSearchQueries: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val connectionStatus: ConnectionStatus = ConnectionStatus.CONNECTING,
@@ -143,7 +152,19 @@ data class ChatsUiState(
     val chatPreview: ChatPreviewState? = null,
     val pendingPinAction: PinGateAction? = null,
     val pinErrorMessage: String? = null,
-)
+    val ghostModeFeatures: List<NetzCoreFeatureState> = emptyList(),
+    val isGhostModeSheetVisible: Boolean = false,
+) {
+    val activeGhostShieldsCount: Int
+        get() = ghostModeFeatures.count { it.enabled && it.descriptor.isAvailable }
+
+    val globalSearchResult: GlobalSearchResult
+        get() = GlobalSearchResult(
+            localChats = localSearchResults.map { it.chat },
+            publicChats = globalSearchResults.map { it.chat },
+            messages = messageSearchResults,
+        )
+}
 
 private data class ChatSourcesSlice(
     val chats: List<ChatSummary>,
@@ -157,10 +178,17 @@ private data class NavigationSlice(
     val avatarPaths: Map<Int, String>,
 )
 
+private data class RemoteSearchPayload(
+    val query: String = "",
+    val localChats: List<ChatSummary> = emptyList(),
+    val publicChats: List<ChatSummary> = emptyList(),
+    val messages: List<ChatMessage> = emptyList(),
+)
+
 private data class SearchSlice(
     val isSearchActive: Boolean,
     val rawQuery: String,
-    val remoteMatches: List<ChatSummary>,
+    val remotePayload: RemoteSearchPayload,
 )
 
 private data class AppearanceSlice(
@@ -183,6 +211,7 @@ private data class DerivedChatsSnapshot(
     val showTimeWithSeconds: Boolean,
     val localSearchResults: List<ChatRowUiModel>,
     val globalSearchResults: List<ChatRowUiModel>,
+    val messageSearchResults: List<ChatMessage>,
     val chatById: Map<Long, ChatSummary>,
     val avatarPaths: Map<Int, String>,
 )
@@ -195,6 +224,8 @@ class ChatsViewModel(
     private val userRepository: UserRepository,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: NetzSettingsRepository,
+    private val netzCoreRegistry: NetzCoreRegistry? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatsUiState())
@@ -205,7 +236,7 @@ class ChatsViewModel(
     private val avatarPathsFlow = MutableStateFlow<Map<Int, String>>(emptyMap())
     private val searchQueryFlow = MutableStateFlow("")
     private val isSearchActiveFlow = MutableStateFlow(false)
-    private val remoteSearchResultsFlow = MutableStateFlow<List<ChatSummary>>(emptyList())
+    private val remoteSearchPayloadFlow = MutableStateFlow(RemoteSearchPayload())
 
     private val requestedAvatarFileIds = ConcurrentHashMap.newKeySet<Int>()
     private val avatarObservationJobs = mutableMapOf<Int, Job>()
@@ -224,6 +255,7 @@ class ChatsViewModel(
         observeConnectionStatus()
         observeCurrentUser()
         observeSearchDebounce()
+        observeGhostModeFeatures()
         bootstrapInitialChats()
     }
 
@@ -279,12 +311,12 @@ class ChatsViewModel(
             val searchFlow = combine(
                 isSearchActiveFlow,
                 searchQueryFlow,
-                remoteSearchResultsFlow,
-            ) { isSearchActive, rawQuery, remoteMatches ->
+                remoteSearchPayloadFlow,
+            ) { isSearchActive, rawQuery, remotePayload ->
                 SearchSlice(
                     isSearchActive = isSearchActive,
                     rawQuery = rawQuery,
-                    remoteMatches = remoteMatches,
+                    remotePayload = remotePayload,
                 )
             }
             val appearanceFlow = settingsRepository.appearance
@@ -383,24 +415,32 @@ class ChatsViewModel(
                 val trimmedQuery = search.rawQuery.trim()
                 val localResults: List<ChatRowUiModel>
                 val globalResults: List<ChatRowUiModel>
+                val messageResults: List<ChatMessage>
                 if (search.isSearchActive && trimmedQuery.isNotEmpty()) {
-                    val loadedIds = chatById.keys
+                    val activePayload = if (search.remotePayload.query == trimmedQuery) {
+                        search.remotePayload
+                    } else {
+                        RemoteSearchPayload()
+                    }
                     val instantLocal = filterLocalChats(
                         chats = allKnownChats,
                         query = trimmedQuery,
                         lockedChatIds = appearance.lockedChatIds,
                     )
-                    val remoteLocal = search.remoteMatches.filter { it.id in loadedIds }
-                    localResults = (instantLocal + remoteLocal)
+                    val mergedLocal = (instantLocal + activePayload.localChats)
+                        .distinctBy { it.id }
+                    val localResultIds = mergedLocal.mapTo(HashSet()) { it.id }
+                    localResults = mergedLocal.map(::toRowModel)
+                    globalResults = activePayload.publicChats
+                        .filter { it.id !in localResultIds }
                         .distinctBy { it.id }
                         .map(::toRowModel)
-                    globalResults = search.remoteMatches
-                        .filter { it.id !in loadedIds }
-                        .distinctBy { it.id }
-                        .map(::toRowModel)
+                    messageResults = activePayload.messages
+                        .filter { it.chatId !in appearance.lockedChatIds }
                 } else {
                     localResults = emptyList()
                     globalResults = emptyList()
+                    messageResults = emptyList()
                 }
 
                 DerivedChatsSnapshot(
@@ -417,11 +457,12 @@ class ChatsViewModel(
                     showTimeWithSeconds = appearance.showTimeWithSeconds,
                     localSearchResults = localResults,
                     globalSearchResults = globalResults,
+                    messageSearchResults = messageResults,
                     chatById = chatById,
                     avatarPaths = nav.avatarPaths,
                 )
             }
-                .flowOn(Dispatchers.Default)
+                .flowOn(computeDispatcher)
                 .collect { snapshot ->
                     if (selectedTabFlow.value.stableKey != snapshot.effectiveSelectedTab.stableKey) {
                         selectedTabFlow.value = snapshot.effectiveSelectedTab
@@ -468,6 +509,7 @@ class ChatsViewModel(
                             showTimeWithSeconds = snapshot.showTimeWithSeconds,
                             localSearchResults = snapshot.localSearchResults,
                             globalSearchResults = snapshot.globalSearchResults,
+                            messageSearchResults = snapshot.messageSearchResults,
                             chatPreview = syncedPreview,
                             isInitialLoading = if (snapshot.hasAnyChats) false else current.isInitialLoading,
                         )
@@ -536,19 +578,24 @@ class ChatsViewModel(
     private fun observeSearchDebounce() {
         viewModelScope.launch {
             searchQueryFlow
+                .map { it.trim() }
                 .debounce(SEARCH_DEBOUNCE_MS)
-                .distinctUntilChanged()
-                .collectLatest { rawQuery ->
-                    val query = rawQuery.trim()
+                .collectLatest { query ->
                     if (query.isEmpty()) {
                         remoteSearchJob?.cancel()
-                        remoteSearchResultsFlow.value = emptyList()
+                        remoteSearchPayloadFlow.value = RemoteSearchPayload()
                         _uiState.update {
                             it.copy(
+                                messageSearchResults = emptyList(),
                                 isSearching = false,
                                 searchError = null,
                             )
                         }
+                        return@collectLatest
+                    }
+                    val currentPayload = remoteSearchPayloadFlow.value
+                    if (currentPayload.query == query && _uiState.value.searchError == null && remoteSearchJob?.isActive != true) {
+                        _uiState.update { it.copy(isSearching = false) }
                         return@collectLatest
                     }
                     performRemoteSearch(query)
@@ -556,18 +603,52 @@ class ChatsViewModel(
         }
     }
 
+    private fun observeGhostModeFeatures() {
+        val registry = netzCoreRegistry ?: return
+        _uiState.update { it.copy(ghostModeFeatures = registry.features.value) }
+        viewModelScope.launch {
+            registry.features.collect { features ->
+                _uiState.update { it.copy(ghostModeFeatures = features) }
+            }
+        }
+    }
+
+    fun openGhostModeSheet() {
+        if (netzCoreRegistry == null) return
+        _uiState.update { it.copy(isGhostModeSheetVisible = true) }
+    }
+
+    fun dismissGhostModeSheet() {
+        _uiState.update { it.copy(isGhostModeSheetVisible = false) }
+    }
+
+    fun toggleGhostFeature(featureId: String, enabled: Boolean) {
+        val registry = netzCoreRegistry ?: return
+        viewModelScope.launch {
+            registry.setFeatureEnabled(featureId, enabled)
+        }
+    }
+
     private fun performRemoteSearch(query: String) {
         remoteSearchJob?.cancel()
         remoteSearchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true, searchError = null) }
-            when (val result = chatRepository.searchChats(query = query, includeGlobal = true)) {
+            when (val result = chatRepository.searchGlobal(query = query, limit = GLOBAL_SEARCH_LIMIT)) {
                 is AppResult.Success -> {
-                    val remoteMatches = result.data
-                    ensureAvatarsLoaded(remoteMatches)
+                    val globalResult = result.data
+                    val combinedChats = (globalResult.localChats + globalResult.publicChats).distinctBy { it.id }
+                    ensureAvatarsLoaded(combinedChats)
                     if (_uiState.value.searchQuery.trim() == query) {
-                        remoteSearchResultsFlow.value = remoteMatches
+                        val lockedIds = _uiState.value.lockedChatIds
+                        remoteSearchPayloadFlow.value = RemoteSearchPayload(
+                            query = query,
+                            localChats = globalResult.localChats,
+                            publicChats = globalResult.publicChats,
+                            messages = globalResult.messages,
+                        )
                         _uiState.update {
                             it.copy(
+                                messageSearchResults = globalResult.messages.filter { msg -> msg.chatId !in lockedIds },
                                 isSearching = false,
                                 searchError = null,
                             )
@@ -586,6 +667,20 @@ class ChatsViewModel(
                 }
             }
         }
+    }
+
+    fun recordRecentSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        _uiState.update { current ->
+            val updated = (listOf(trimmed) + current.recentSearchQueries.filterNot { it.equals(trimmed, ignoreCase = true) })
+                .take(MAX_RECENT_SEARCHES)
+            current.copy(recentSearchQueries = updated)
+        }
+    }
+
+    fun clearRecentSearches() {
+        _uiState.update { it.copy(recentSearchQueries = emptyList()) }
     }
 
     fun onTabSelected(tab: ChatTab) {
@@ -635,13 +730,14 @@ class ChatsViewModel(
             remoteSearchJob?.cancel()
             isSearchActiveFlow.value = false
             searchQueryFlow.value = ""
-            remoteSearchResultsFlow.value = emptyList()
+            remoteSearchPayloadFlow.value = RemoteSearchPayload()
             _uiState.update {
                 it.copy(
                     isSearchActive = false,
                     searchQuery = "",
                     localSearchResults = emptyList(),
                     globalSearchResults = emptyList(),
+                    messageSearchResults = emptyList(),
                     isSearching = false,
                     searchError = null,
                 )
@@ -654,17 +750,31 @@ class ChatsViewModel(
 
     fun onSearchQueryChange(query: String) {
         val trimmed = query.trim()
+        val previousPayload = remoteSearchPayloadFlow.value
+        val hasFreshResultForQuery = trimmed.isNotEmpty() &&
+            previousPayload.query == trimmed &&
+            _uiState.value.searchError == null
         if (trimmed.isEmpty()) {
-            remoteSearchResultsFlow.value = emptyList()
+            remoteSearchJob?.cancel()
+            remoteSearchPayloadFlow.value = RemoteSearchPayload()
+        } else if (previousPayload.query != trimmed) {
+            remoteSearchPayloadFlow.value = RemoteSearchPayload()
         }
+        val shouldRetryImmediately = trimmed.isNotEmpty() &&
+            searchQueryFlow.value.trim() == trimmed &&
+            _uiState.value.searchError != null
         _uiState.update { current ->
             current.copy(
                 searchQuery = query,
-                isSearching = trimmed.isNotEmpty(),
+                messageSearchResults = if (hasFreshResultForQuery) current.messageSearchResults else emptyList(),
+                isSearching = trimmed.isNotEmpty() && !hasFreshResultForQuery,
                 searchError = null,
             )
         }
         searchQueryFlow.value = query
+        if (shouldRetryImmediately) {
+            performRemoteSearch(trimmed)
+        }
     }
 
     fun retrySearch() {
@@ -826,7 +936,7 @@ class ChatsViewModel(
                         )
                     }
             }
-                .flowOn(Dispatchers.Default)
+                .flowOn(computeDispatcher)
                 .collect { previewMessages ->
                     _uiState.update { current ->
                         val active = current.chatPreview
@@ -932,13 +1042,24 @@ class ChatsViewModel(
         }
     }
 
-    fun requestPinForOpen(chat: ChatSummary) {
+    fun requestPinForOpen(chat: ChatSummary, targetMessageId: Long? = null) {
         _uiState.update {
             it.copy(
-                pendingPinAction = PinGateAction.OpenChat(chat),
+                pendingPinAction = PinGateAction.OpenChat(chat, targetMessageId = targetMessageId),
                 pinErrorMessage = null,
             )
         }
+    }
+
+    fun requestPinForOpenMessage(chatId: Long, messageId: Long) {
+        val knownChat = chatRepository.chats.value.firstOrNull { it.id == chatId }
+            ?: chatRepository.archivedChats.value.firstOrNull { it.id == chatId }
+            ?: ChatSummary(
+                id = chatId,
+                title = "Locked Chat",
+                kind = ChatKind.PRIVATE,
+            )
+        requestPinForOpen(knownChat, targetMessageId = messageId)
     }
 
     fun dismissPinDialog() {
@@ -1151,6 +1272,8 @@ class ChatsViewModel(
         private const val ARCHIVE_INITIAL_PAGE_SIZE = 30
         private const val PAGE_SIZE = 30
         private const val SEARCH_DEBOUNCE_MS = 300L
+        private const val GLOBAL_SEARCH_LIMIT = 25
+        private const val MAX_RECENT_SEARCHES = 8
         private const val AVATAR_DOWNLOAD_PRIORITY = 8
         private const val MAX_CONCURRENT_AVATAR_DOWNLOADS = 4
         private const val PREVIEW_HISTORY_LIMIT = 10
@@ -1210,6 +1333,7 @@ class ChatsViewModel(
             userRepository: UserRepository,
             mediaRepository: MediaRepository,
             settingsRepository: NetzSettingsRepository,
+            netzCoreRegistry: NetzCoreRegistry? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1223,6 +1347,7 @@ class ChatsViewModel(
                     userRepository = userRepository,
                     mediaRepository = mediaRepository,
                     settingsRepository = settingsRepository,
+                    netzCoreRegistry = netzCoreRegistry,
                 ) as T
             }
         }

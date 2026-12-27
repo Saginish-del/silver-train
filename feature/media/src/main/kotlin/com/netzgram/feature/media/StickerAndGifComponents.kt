@@ -7,8 +7,10 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,11 +103,15 @@ private const val GIF_DOWNLOAD_PRIORITY = 22
 private const val GIF_THUMB_PRIORITY = 14
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StickerMessageContent(
     sticker: MessageBody.Sticker,
     mediaRepository: MediaRepository,
     modifier: Modifier = Modifier,
+    onOpenStickerPack: ((Long) -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     val colors = NetzTheme.colors
     val context = LocalContext.current
@@ -169,10 +175,27 @@ fun StickerMessageContent(
         }
     }
 
+    val clickModifier = if (onOpenStickerPack != null && sticker.setId != 0L) {
+        Modifier.combinedClickable(
+            onClick = { onOpenStickerPack(sticker.setId) },
+            onLongClick = onLongPress,
+            onDoubleClick = onDoubleTap,
+        )
+    } else if (onLongPress != null || onDoubleTap != null) {
+        Modifier.combinedClickable(
+            onClick = {},
+            onLongClick = onLongPress,
+            onDoubleClick = onDoubleTap,
+        )
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .size(stickerSizeDp)
-            .background(Color.Transparent),
+            .background(Color.Transparent)
+            .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
         when (sticker.format) {

@@ -70,6 +70,7 @@ fun VoiceMessageContent(
     isOutgoing: Boolean,
     mediaRepository: MediaRepository,
     modifier: Modifier = Modifier,
+    chatId: Long? = null,
 ) {
     val colors = NetzTheme.colors
     val scope = rememberCoroutineScope()
@@ -94,6 +95,18 @@ fun VoiceMessageContent(
             pendingAutoPlay = false
             isStartingDownload = false
             localError = null
+            AudioPlaybackMetadataStore.updateWithSource(
+                meta = AudioTrackMeta(
+                    messageId = messageId,
+                    title = "Voice message",
+                    subtitle = "",
+                    isMusic = false,
+                    chatId = chatId,
+                ),
+                fileId = voice.file.fileId,
+                localPath = path,
+                fallbackDurationSec = voice.durationSec,
+            )
             VoicePlayerManager.togglePlayPause(
                 messageId = messageId,
                 fileId = voice.file.fileId,
@@ -156,10 +169,23 @@ fun VoiceMessageContent(
                             }
                             fileState.hasUsableLocalFile -> {
                                 localError = null
+                                val readyPath = fileState.localPath.orEmpty()
+                                AudioPlaybackMetadataStore.updateWithSource(
+                                    meta = AudioTrackMeta(
+                                        messageId = messageId,
+                                        title = "Voice message",
+                                        subtitle = "",
+                                        isMusic = false,
+                                        chatId = chatId,
+                                    ),
+                                    fileId = voice.file.fileId,
+                                    localPath = readyPath,
+                                    fallbackDurationSec = voice.durationSec,
+                                )
                                 VoicePlayerManager.togglePlayPause(
                                     messageId = messageId,
                                     fileId = voice.file.fileId,
-                                    localPath = fileState.localPath.orEmpty(),
+                                    localPath = readyPath,
                                     fallbackDurationSec = voice.durationSec,
                                 )
                             }
@@ -174,10 +200,23 @@ fun VoiceMessageContent(
                                             if (downloaded.hasUsableLocalFile && pendingAutoPlay) {
                                                 pendingAutoPlay = false
                                                 isStartingDownload = false
+                                                val readyPath = downloaded.localPath.orEmpty()
+                                                AudioPlaybackMetadataStore.updateWithSource(
+                                                    meta = AudioTrackMeta(
+                                                        messageId = messageId,
+                                                        title = "Voice message",
+                                                        subtitle = "",
+                                                        isMusic = false,
+                                                        chatId = chatId,
+                                                    ),
+                                                    fileId = voice.file.fileId,
+                                                    localPath = readyPath,
+                                                    fallbackDurationSec = voice.durationSec,
+                                                )
                                                 VoicePlayerManager.togglePlayPause(
                                                     messageId = messageId,
                                                     fileId = voice.file.fileId,
-                                                    localPath = downloaded.localPath.orEmpty(),
+                                                    localPath = readyPath,
                                                     fallbackDurationSec = voice.durationSec,
                                                 )
                                             } else {

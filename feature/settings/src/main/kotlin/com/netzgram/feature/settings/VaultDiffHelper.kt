@@ -34,6 +34,8 @@ data class DiffSegment(
 
 private val diffTokenRegex = Regex("\\S+|\\s+")
 
+private const val MAX_LCS_CELLS = 40_000
+
 fun computeTextDiff(oldText: String, newText: String): List<DiffSegment> {
     if (oldText == newText) {
         return if (oldText.isEmpty()) emptyList() else listOf(DiffSegment(oldText, DiffKind.UNCHANGED))
@@ -78,43 +80,48 @@ fun computeTextDiff(oldText: String, newText: String): List<DiffSegment> {
         } else {
             val m = oldMid.size
             val n = newMid.size
-            val lcs = Array(m + 1) { IntArray(n + 1) }
-            for (i in m - 1 downTo 0) {
-                for (j in n - 1 downTo 0) {
-                    lcs[i][j] = if (oldMid[i] == newMid[j]) {
-                        lcs[i + 1][j + 1] + 1
-                    } else {
-                        maxOf(lcs[i + 1][j], lcs[i][j + 1])
+            if (m.toLong() * n.toLong() > MAX_LCS_CELLS) {
+                rawSegments.add(DiffSegment(oldMid.joinToString(""), DiffKind.REMOVED))
+                rawSegments.add(DiffSegment(newMid.joinToString(""), DiffKind.ADDED))
+            } else {
+                val lcs = Array(m + 1) { IntArray(n + 1) }
+                for (i in m - 1 downTo 0) {
+                    for (j in n - 1 downTo 0) {
+                        lcs[i][j] = if (oldMid[i] == newMid[j]) {
+                            lcs[i + 1][j + 1] + 1
+                        } else {
+                            maxOf(lcs[i + 1][j], lcs[i][j + 1])
+                        }
                     }
                 }
-            }
 
-            var i = 0
-            var j = 0
-            while (i < m && j < n) {
-                when {
-                    oldMid[i] == newMid[j] -> {
-                        rawSegments.add(DiffSegment(oldMid[i], DiffKind.UNCHANGED))
-                        i++
-                        j++
-                    }
-                    lcs[i + 1][j] >= lcs[i][j + 1] -> {
-                        rawSegments.add(DiffSegment(oldMid[i], DiffKind.REMOVED))
-                        i++
-                    }
-                    else -> {
-                        rawSegments.add(DiffSegment(newMid[j], DiffKind.ADDED))
-                        j++
+                var i = 0
+                var j = 0
+                while (i < m && j < n) {
+                    when {
+                        oldMid[i] == newMid[j] -> {
+                            rawSegments.add(DiffSegment(oldMid[i], DiffKind.UNCHANGED))
+                            i++
+                            j++
+                        }
+                        lcs[i + 1][j] >= lcs[i][j + 1] -> {
+                            rawSegments.add(DiffSegment(oldMid[i], DiffKind.REMOVED))
+                            i++
+                        }
+                        else -> {
+                            rawSegments.add(DiffSegment(newMid[j], DiffKind.ADDED))
+                            j++
+                        }
                     }
                 }
-            }
-            while (i < m) {
-                rawSegments.add(DiffSegment(oldMid[i], DiffKind.REMOVED))
-                i++
-            }
-            while (j < n) {
-                rawSegments.add(DiffSegment(newMid[j], DiffKind.ADDED))
-                j++
+                while (i < m) {
+                    rawSegments.add(DiffSegment(oldMid[i], DiffKind.REMOVED))
+                    i++
+                }
+                while (j < n) {
+                    rawSegments.add(DiffSegment(newMid[j], DiffKind.ADDED))
+                    j++
+                }
             }
         }
     }
@@ -278,7 +285,7 @@ fun VaultEditDiffView(
 
     Text(
         text = annotated,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         modifier = modifier,
     )
 }

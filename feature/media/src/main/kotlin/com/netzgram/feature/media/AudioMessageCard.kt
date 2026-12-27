@@ -64,6 +64,7 @@ fun AudioMessageContent(
     messageId: Long,
     mediaRepository: MediaRepository,
     modifier: Modifier = Modifier,
+    chatId: Long? = null,
 ) {
     val colors = NetzTheme.colors
     val scope = rememberCoroutineScope()
@@ -109,6 +110,7 @@ fun AudioMessageContent(
                 title = displayTitle,
                 subtitle = displaySubtitle,
                 isMusic = true,
+                chatId = chatId,
             ),
             fileId = audio.file.fileId,
             localPath = file.absolutePath,

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.netzgram.core.model.AnimationItem
 import com.netzgram.core.model.AppResult
 import com.netzgram.core.model.AppearanceSettings
+import com.netzgram.core.model.BotCommandInfo
 import com.netzgram.core.model.ChatKind
 import com.netzgram.core.model.ChatMediaItem
 import com.netzgram.core.model.ChatMemberInfo
@@ -27,6 +28,7 @@ import com.netzgram.core.model.StickerItem
 import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.UserRepository
 import com.netzgram.core.model.toPlainText
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -159,12 +161,24 @@ data class ChatUiState(
     val searchState: ChatSearchState = ChatSearchState(),
     val translations: Map<Long, String> = emptyMap(),
     val translatingMessageIds: Set<Long> = emptySet(),
+    val isTranslatingChat: Boolean = false,
+    val isTranslateBarDismissed: Boolean = false,
+    val mentionMembers: List<ChatMemberInfo> = emptyList(),
+    val botCommands: List<BotCommandInfo> = emptyList(),
+    val activeMentionQuery: String? = null,
+    val activeBotCommandQuery: String? = null,
     val pendingScrollRequest: ScrollRequest? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
 ) {
     val isSelectionMode: Boolean
         get() = selectedMessageIds.isNotEmpty()
+
+    val hasTranslatableMessages: Boolean
+        get() = messages.any { !it.isOutgoing && it.body.toPlainText().isNotBlank() }
+
+    val isChatTranslated: Boolean
+        get() = translations.isNotEmpty()
 
     val pinnedMessageIds: Set<Long>
         get() = pinnedMessages.mapTo(HashSet()) { it.id }
@@ -180,6 +194,7 @@ class ChatViewModel(
     private val mediaRepository: MediaRepository,
     private val userRepository: UserRepository,
     private val settingsRepository: NetzSettingsRepository,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState(appearance = settingsRepository.appearance.value))
@@ -202,6 +217,13 @@ class ChatViewModel(
     private var memberSearchJob: Job? = null
     private var commentsJob: Job? = null
     private var detailsLinkJob: Job? = null
+    private var mentionMembersLoadJob: Job? = null
+    private var botCommandsLoadJob: Job? = null
+    private var mentionAllJob: Job? = null
+    private var jumpToMessageJob: Job? = null
+    private var translateChatJob: Job? = null
+    private var hasLoadedMentionMembers = false
+    private var hasLoadedBotCommands = false
     private var isTypingActive = false
     private var draftInitialized = false
     private var lastSavedDraftText: String? = null
@@ -330,7 +352,7 @@ class ChatViewModel(
                 .collect { list ->
                     val chatKind = _uiState.value.chat?.kind
                     val showSeconds = _uiState.value.appearance.showTimeWithSeconds
-                    val computed = withContext(Dispatchers.Default) {
+                    val computed = withContext(computeDispatcher) {
                         val sorted = list.sortedWith(
                             compareBy<ChatMessage> { it.dateEpochSec }.thenBy { it.id },
                         )
@@ -374,7 +396,7 @@ class ChatViewModel(
     ) {
         timelineJob?.cancel()
         timelineJob = viewModelScope.launch {
-            val timeline = withContext(Dispatchers.Default) {
+            val timeline = withContext(computeDispatcher) {
                 buildReversedTimelineItems(messages, chatKind, showTimeWithSeconds)
             }
             lastTimelineChatKind = chatKind
@@ -555,8 +577,26 @@ class ChatViewModel(
     }
 
     fun onComposerTextChanged(text: String) {
-        _uiState.update { it.copy(composerText = text) }
-        if (_uiState.value.editingMessage != null) {
+        val isEditing = _uiState.value.editingMessage != null
+        val chat = _uiState.value.chat
+        val isGroup = isGroupChatKind(chat?.kind)
+        val mentionQuery = if (!isEditing && isGroup) extractActiveMentionQuery(text) else null
+        val botCommandQuery = if (!isEditing) extractActiveBotCommandQuery(text) else null
+
+        _uiState.update {
+            it.copy(
+                composerText = text,
+                activeMentionQuery = mentionQuery,
+                activeBotCommandQuery = botCommandQuery,
+            )
+        }
+        if (mentionQuery != null) {
+            ensureMentionMembersLoaded()
+        }
+        if (botCommandQuery != null) {
+            ensureBotCommandsLoaded()
+        }
+        if (isEditing) {
             stopTypingIfNeeded()
             return
         }
@@ -595,6 +635,73 @@ class ChatViewModel(
         val current = _uiState.value.composerText
         val separator = if (current.isNotEmpty() && !current.endsWith(" ") && !current.endsWith("\n")) " " else ""
         onComposerTextChanged(current + separator + addition)
+    }
+
+    fun selectMentionSuggestion(mentionToken: String) {
+        val updated = replaceTrailingToken(
+            text = _uiState.value.composerText,
+            trigger = '@',
+            replacement = "$mentionToken ",
+        )
+        _uiState.update { it.copy(activeMentionQuery = null) }
+        onComposerTextChanged(updated)
+    }
+
+    fun selectMentionAll() {
+        val current = _uiState.value.composerText
+        val withoutTrigger = replaceTrailingToken(
+            text = current,
+            trigger = '@',
+            replacement = "",
+        ).trimEnd()
+        _uiState.update {
+            it.copy(
+                composerText = withoutTrigger,
+                activeMentionQuery = null,
+            )
+        }
+        scheduleDraftSave()
+        if (withoutTrigger.isBlank()) {
+            stopTypingIfNeeded()
+        }
+        mentionAllGroupMembers()
+    }
+
+    fun selectBotCommandSuggestion(command: String) {
+        val normalized = if (command.startsWith("/")) command else "/$command"
+        val updated = replaceTrailingToken(
+            text = _uiState.value.composerText,
+            trigger = '/',
+            replacement = "$normalized ",
+        )
+        _uiState.update { it.copy(activeBotCommandQuery = null) }
+        onComposerTextChanged(updated)
+    }
+
+    private fun ensureMentionMembersLoaded() {
+        if (hasLoadedMentionMembers || mentionMembersLoadJob?.isActive == true) return
+        mentionMembersLoadJob = viewModelScope.launch {
+            when (val result = chatRepository.getChatMembers(chatId, query = "", limit = 50)) {
+                is AppResult.Success -> {
+                    hasLoadedMentionMembers = true
+                    _uiState.update { it.copy(mentionMembers = result.data) }
+                }
+                is AppResult.Error -> Unit
+            }
+        }
+    }
+
+    private fun ensureBotCommandsLoaded() {
+        if (hasLoadedBotCommands || botCommandsLoadJob?.isActive == true) return
+        botCommandsLoadJob = viewModelScope.launch {
+            when (val result = chatRepository.getBotCommands(chatId)) {
+                is AppResult.Success -> {
+                    hasLoadedBotCommands = true
+                    _uiState.update { it.copy(botCommands = result.data) }
+                }
+                is AppResult.Error -> Unit
+            }
+        }
     }
 
     private fun scheduleDraftSave() {
@@ -639,7 +746,10 @@ class ChatViewModel(
         }
     }
 
-    fun sendComposerMessage() {
+    fun sendComposerMessage(
+        disableNotification: Boolean = false,
+        scheduleDateEpochSec: Int? = null,
+    ) {
         val state = _uiState.value
         val text = state.composerText.trim()
         if (text.isEmpty() || state.isSending) return
@@ -677,15 +787,35 @@ class ChatViewModel(
             it.copy(
                 isSending = true,
                 composerText = "",
+                activeMentionQuery = null,
+                activeBotCommandQuery = null,
                 replyTarget = null,
                 errorMessage = null,
             )
         }
         clearPersistedDraftAsync()
         viewModelScope.launch {
-            when (val result = messageRepository.sendTextMessage(chatId, text, replyToMessageId = replyToId)) {
+            when (
+                val result = messageRepository.sendTextMessage(
+                    chatId = chatId,
+                    text = text,
+                    replyToMessageId = replyToId,
+                    disableNotification = disableNotification,
+                    scheduleDateEpochSec = scheduleDateEpochSec,
+                )
+            ) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(isSending = false) }
+                    val toast = when {
+                        scheduleDateEpochSec != null && scheduleDateEpochSec > 0 -> "Message scheduled"
+                        disableNotification -> "Sent without sound"
+                        else -> null
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            toastMessage = toast ?: it.toastMessage,
+                        )
+                    }
                 }
                 is AppResult.Error -> {
                     _uiState.update { current ->
@@ -857,6 +987,29 @@ class ChatViewModel(
         }
     }
 
+    fun votePoll(messageId: Long, optionIds: List<Int>) {
+        if (optionIds.isEmpty()) return
+        viewModelScope.launch {
+            when (val result = messageRepository.setPollAnswer(chatId, messageId, optionIds)) {
+                is AppResult.Success -> Unit
+                is AppResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.message) }
+                }
+            }
+        }
+    }
+
+    fun retractPollVote(messageId: Long) {
+        viewModelScope.launch {
+            when (val result = messageRepository.setPollAnswer(chatId, messageId, emptyList())) {
+                is AppResult.Success -> Unit
+                is AppResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.message) }
+                }
+            }
+        }
+    }
+
     fun openEditHistory(message: ChatMessage) {
         editHistoryJob?.cancel()
         _uiState.update {
@@ -945,16 +1098,30 @@ class ChatViewModel(
                 editingMessage = message,
                 replyTarget = null,
                 composerText = currentText,
+                activeMentionQuery = null,
+                activeBotCommandQuery = null,
             )
         }
     }
 
     fun clearEdit() {
+        val restoredDraft = lastSavedDraftText.orEmpty()
+        val isGroup = isGroupChatKind(_uiState.value.chat?.kind)
+        val mentionQuery = if (isGroup) extractActiveMentionQuery(restoredDraft) else null
+        val botCommandQuery = extractActiveBotCommandQuery(restoredDraft)
         _uiState.update {
             it.copy(
                 editingMessage = null,
-                composerText = lastSavedDraftText.orEmpty(),
+                composerText = restoredDraft,
+                activeMentionQuery = mentionQuery,
+                activeBotCommandQuery = botCommandQuery,
             )
+        }
+        if (mentionQuery != null) {
+            ensureMentionMembersLoaded()
+        }
+        if (botCommandQuery != null) {
+            ensureBotCommandsLoaded()
         }
     }
 
@@ -1502,6 +1669,88 @@ class ChatViewModel(
         }
     }
 
+    fun translateChatMessages() {
+        if (_uiState.value.isTranslatingChat) return
+        val existing = _uiState.value.translations
+        val candidates = _uiState.value.messages
+            .asReversed()
+            .filter { !it.isOutgoing && it.id !in existing && it.body.toPlainText().isNotBlank() }
+            .take(AUTO_TRANSLATE_BATCH_LIMIT)
+        if (candidates.isEmpty()) return
+
+        val targetLang = Locale.getDefault().language.ifBlank { "ru" }
+        translateChatJob?.cancel()
+        translateChatJob = viewModelScope.launch {
+            _uiState.update { it.copy(isTranslatingChat = true) }
+            var translatedAny = false
+            var lastError: String? = null
+            try {
+                for (msg in candidates) {
+                    val plainText = msg.body.toPlainText().trim()
+                    if (plainText.isEmpty()) continue
+                    _uiState.update { it.copy(translatingMessageIds = it.translatingMessageIds + msg.id) }
+                    when (val result = messageRepository.translateText(plainText, targetLang)) {
+                        is AppResult.Success -> {
+                            val translated = result.data.trim()
+                            if (translated.isNotEmpty()) {
+                                translatedAny = true
+                            }
+                            _uiState.update { state ->
+                                state.copy(
+                                    translatingMessageIds = state.translatingMessageIds - msg.id,
+                                    translations = if (translated.isNotEmpty()) {
+                                        state.translations + (msg.id to translated)
+                                    } else {
+                                        state.translations
+                                    },
+                                )
+                            }
+                        }
+                        is AppResult.Error -> {
+                            lastError = result.message
+                            _uiState.update { state ->
+                                state.copy(translatingMessageIds = state.translatingMessageIds - msg.id)
+                            }
+                        }
+                    }
+                }
+                if (!translatedAny && !lastError.isNullOrBlank()) {
+                    _uiState.update { it.copy(errorMessage = lastError) }
+                }
+            } finally {
+                _uiState.update { state ->
+                    state.copy(
+                        isTranslatingChat = false,
+                        translatingMessageIds = state.translatingMessageIds - candidates.map { it.id }.toSet(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearAllTranslations() {
+        translateChatJob?.cancel()
+        translateChatJob = null
+        _uiState.update {
+            it.copy(
+                translations = emptyMap(),
+                translatingMessageIds = emptySet(),
+                isTranslatingChat = false,
+            )
+        }
+    }
+
+    fun dismissTranslateBar() {
+        translateChatJob?.cancel()
+        translateChatJob = null
+        _uiState.update {
+            it.copy(
+                isTranslateBarDismissed = true,
+                isTranslatingChat = false,
+            )
+        }
+    }
+
     // --- Message Details ---
 
     fun openMessageDetails(message: ChatMessage) {
@@ -1563,7 +1812,8 @@ class ChatViewModel(
     }
 
     fun mentionAllGroupMembers() {
-        viewModelScope.launch {
+        mentionAllJob?.cancel()
+        mentionAllJob = viewModelScope.launch {
             when (val result = chatRepository.getChatMembers(chatId, query = "", limit = 50)) {
                 is AppResult.Success -> {
                     val mentions = result.data
@@ -1589,6 +1839,7 @@ class ChatViewModel(
         highlight: Boolean = true,
         fallbackToOldest: Boolean = false,
     ) {
+        jumpToMessageJob?.cancel()
         val request = ScrollRequest(
             targetMessageId = messageId,
             highlight = highlight,
@@ -1601,7 +1852,7 @@ class ChatViewModel(
         }
 
         _uiState.update { it.copy(pendingScrollRequest = request) }
-        viewModelScope.launch {
+        jumpToMessageJob = viewModelScope.launch {
             messageRepository.loadHistory(chatId, fromMessageId = messageId + 1L, limit = HISTORY_PAGE_SIZE)
             delay(180L)
             if (_uiState.value.messages.none { it.id == messageId }) {
@@ -1663,6 +1914,11 @@ class ChatViewModel(
         detailsLinkJob?.cancel()
         editHistoryJob?.cancel()
         timelineJob?.cancel()
+        mentionMembersLoadJob?.cancel()
+        botCommandsLoadJob?.cancel()
+        mentionAllJob?.cancel()
+        jumpToMessageJob?.cancel()
+        translateChatJob?.cancel()
         senderAvatarJobs.values.forEach { it.cancel() }
         senderAvatarJobs.clear()
 
@@ -1693,6 +1949,7 @@ class ChatViewModel(
 
     companion object {
         private const val HISTORY_PAGE_SIZE = 40
+        private const val AUTO_TRANSLATE_BATCH_LIMIT = 20
         private const val TYPING_DEBOUNCE_MS = 4000L
         private const val DRAFT_DEBOUNCE_MS = 800L
         private const val SEARCH_DEBOUNCE_MS = 300L
@@ -1704,6 +1961,34 @@ class ChatViewModel(
 
         private fun isAlbumEligible(body: MessageBody): Boolean =
             body is MessageBody.Photo || body is MessageBody.Video
+
+        internal fun extractActiveMentionQuery(text: String): String? {
+            if (text.isEmpty() || text.last().isWhitespace()) return null
+            val tokenStart = text.indexOfLast { it.isWhitespace() } + 1
+            val token = text.substring(tokenStart)
+            if (!token.startsWith('@')) return null
+            val query = token.substring(1)
+            return if (query.contains('@')) null else query
+        }
+
+        internal fun extractActiveBotCommandQuery(text: String): String? {
+            if (text.isEmpty() || !text.startsWith('/')) return null
+            if (text.any { it.isWhitespace() }) return null
+            val query = text.substring(1)
+            return if (query.contains('/')) null else query
+        }
+
+        internal fun replaceTrailingToken(
+            text: String,
+            trigger: Char,
+            replacement: String,
+        ): String {
+            if (text.isEmpty()) return replacement
+            val tokenStart = text.indexOfLast { it.isWhitespace() } + 1
+            val token = text.substring(tokenStart)
+            if (!token.startsWith(trigger)) return text
+            return text.substring(0, tokenStart) + replacement
+        }
 
         internal fun buildGalleryMediaItems(messagesAscending: List<ChatMessage>): List<ChatMediaItem> {
             return messagesAscending.mapNotNull { msg ->

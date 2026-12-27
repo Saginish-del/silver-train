@@ -165,6 +165,7 @@ import com.netzgram.core.model.ChatMemberInfo
 import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatSummary
 import com.netzgram.core.model.DoubleTapAction
+import com.netzgram.core.model.LinkPreviewInfo
 import com.netzgram.core.model.MediaFile
 import com.netzgram.core.model.MediaRepository
 import com.netzgram.core.model.MediaType
@@ -178,6 +179,9 @@ import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.toPlainText
 import com.netzgram.core.model.toPreviewText
 import com.netzgram.feature.media.AnimationMessageContent
+import com.netzgram.feature.media.AudioMessageContent
+import com.netzgram.feature.media.AudioPlaybackMetadataStore
+import com.netzgram.feature.media.AudioTrackMeta
 import com.netzgram.feature.media.DocumentMessageContent
 import com.netzgram.feature.media.MediaFileHelper
 import com.netzgram.feature.media.MediaGalleryViewer
@@ -185,6 +189,7 @@ import com.netzgram.feature.media.MediaPreviewBottomSheet
 import com.netzgram.feature.media.PhotoMessageContent
 import com.netzgram.feature.media.StickerGifEmojiDrawer
 import com.netzgram.feature.media.StickerMessageContent
+import com.netzgram.feature.media.StickerPackBottomSheet
 import com.netzgram.feature.media.VideoMessageContent
 import com.netzgram.feature.media.VideoNoteMessageContent
 import com.netzgram.feature.media.VoiceMessageContent
@@ -222,6 +227,8 @@ fun ChatScreen(
     mediaRepository: MediaRepository,
     onNavigateBack: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    initialTargetMessageId: Long? = null,
+    onInitialTargetConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
@@ -239,6 +246,9 @@ fun ChatScreen(
     var highlightedMessageId by remember { mutableStateOf<Long?>(null) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showStickerDrawer by remember { mutableStateOf(false) }
+    var showSendOptionsMenu by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
+    var activeStickerSetId by remember { mutableStateOf<Long?>(null) }
     var newMessagesWhileScrolledUp by remember { mutableIntStateOf(0) }
 
     val canSend = uiState.chat?.canSendMessages ?: (uiState.chat?.kind != ChatKind.CHANNEL)
@@ -257,6 +267,14 @@ fun ChatScreen(
     LaunchedEffect(canSend, recordingState.isRecording) {
         if (!canSend || recordingState.isRecording) {
             showStickerDrawer = false
+            showSendOptionsMenu = false
+        }
+    }
+
+    LaunchedEffect(canSend, uiState.editingMessage, uiState.composerText) {
+        if (!canSend || uiState.editingMessage != null || uiState.composerText.isBlank()) {
+            showSendOptionsMenu = false
+            showScheduleDialog = false
         }
     }
 
@@ -275,6 +293,13 @@ fun ChatScreen(
         if (!msg.isNullOrBlank()) {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             viewModel.clearToast()
+        }
+    }
+
+    LaunchedEffect(initialTargetMessageId) {
+        if (initialTargetMessageId != null && initialTargetMessageId != 0L) {
+            viewModel.jumpToMessage(initialTargetMessageId, highlight = true)
+            onInitialTargetConsumed()
         }
     }
 
@@ -300,6 +325,18 @@ fun ChatScreen(
                                     is AppResult.Error -> null
                                 }
                             if (!localPath.isNullOrBlank()) {
+                                AudioPlaybackMetadataStore.updateWithSource(
+                                    meta = AudioTrackMeta(
+                                        messageId = nextVoiceMsg.id,
+                                        title = "Voice message",
+                                        subtitle = "",
+                                        isMusic = false,
+                                        chatId = nextVoiceMsg.chatId,
+                                    ),
+                                    fileId = nextVoiceBody.file.fileId,
+                                    localPath = localPath,
+                                    fallbackDurationSec = nextVoiceBody.durationSec,
+                                )
                                 VoicePlayerManager.togglePlayPause(
                                     messageId = nextVoiceMsg.id,
                                     fileId = nextVoiceBody.file.fileId,
@@ -491,6 +528,13 @@ fun ChatScreen(
     val onOpenGalleryStable: (Long) -> Unit = remember(viewModel) {
         { messageId -> viewModel.openMediaGallery(messageId) }
     }
+    val onOpenStickerPackStable: (Long) -> Unit = remember {
+        { setId ->
+            if (setId != 0L) {
+                activeStickerSetId = setId
+            }
+        }
+    }
     val onOpenDocumentStable: (String, String) -> Unit = remember(context) {
         { localPath, mimeType ->
             val res = MediaFileHelper.openDocumentExternally(context, localPath, mimeType)
@@ -510,6 +554,49 @@ fun ChatScreen(
     }
     val onHashtagClickStable: (String) -> Unit = remember(viewModel) {
         { hashtag -> viewModel.openSearch(initialQuery = hashtag) }
+    }
+    val onOpenUrlStable: (String) -> Unit = remember(context) {
+        { rawUrl ->
+            val trimmed = rawUrl.trim()
+            if (trimmed.isNotEmpty()) {
+                val lower = trimmed.lowercase(Locale.US)
+                val isBlockedScheme = lower.startsWith("javascript:") ||
+                    lower.startsWith("file:") ||
+                    lower.startsWith("content:")
+                if (!isBlockedScheme) {
+                    val targetUrl = if (
+                        lower.startsWith("http://") ||
+                        lower.startsWith("https://") ||
+                        lower.startsWith("tg:") ||
+                        lower.startsWith("mailto:") ||
+                        lower.startsWith("tel:")
+                    ) {
+                        trimmed
+                    } else if ("://" in trimmed) {
+                        null
+                    } else {
+                        "https://$trimmed"
+                    }
+                    if (targetUrl != null) {
+                        val intent = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(targetUrl),
+                        )
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(context, "Unsupported link scheme", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+    val onVotePollStable: (Long, List<Int>) -> Unit = remember(viewModel) {
+        { msgId, optionIds -> viewModel.votePoll(msgId, optionIds) }
+    }
+    val onRetractPollVoteStable: (Long) -> Unit = remember(viewModel) {
+        { msgId -> viewModel.retractPollVote(msgId) }
     }
 
     val buildDoubleTapHandler: (ChatMessage) -> (() -> Unit)? = { msg ->
@@ -637,6 +724,25 @@ fun ChatScreen(
                     onClick = viewModel::onPinnedBannerClick,
                 )
             }
+        }
+
+        // Instant Translation bar (controlled by Appearance -> Auto-Translate Chats)
+        AnimatedVisibility(
+            visible = uiState.appearance.autoTranslateChats &&
+                !uiState.isTranslateBarDismissed &&
+                !uiState.isSelectionMode &&
+                !uiState.searchState.isActive &&
+                uiState.hasTranslatableMessages,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            AutoTranslateChatBanner(
+                isTranslating = uiState.isTranslatingChat,
+                isTranslated = uiState.isChatTranslated,
+                onTranslate = viewModel::translateChatMessages,
+                onShowOriginal = viewModel::clearAllTranslations,
+                onDismiss = viewModel::dismissTranslateBar,
+            )
         }
 
         AnimatedVisibility(
@@ -791,14 +897,19 @@ fun ChatScreen(
                                             ) {
                                                 MessageBodyContent(
                                                     messageId = message.id,
+                                                    chatId = message.chatId,
                                                     isOutgoing = message.isOutgoing,
                                                     body = message.body,
                                                     captionEntities = message.captionEntities,
                                                     mediaRepository = mediaRepository,
                                                     onOpenGallery = onOpenGalleryStable,
+                                                    onOpenStickerPack = onOpenStickerPackStable,
                                                     onOpenDocument = onOpenDocumentStable,
                                                     onMentionClick = onMentionClickStable,
                                                     onHashtagClick = onHashtagClickStable,
+                                                    onOpenUrl = onOpenUrlStable,
+                                                    onVotePoll = onVotePollStable,
+                                                    onRetractPollVote = onRetractPollVoteStable,
                                                     onLongPress = onLongPress,
                                                     onDoubleTap = onDoubleTap,
                                                 )
@@ -1124,10 +1235,62 @@ fun ChatScreen(
         }
 
         if (canSend) {
+            val mentionQuery = uiState.activeMentionQuery
+            AnimatedVisibility(
+                visible = !recordingState.isRecording &&
+                    uiState.editingMessage == null &&
+                    isGroupChat &&
+                    mentionQuery != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                if (mentionQuery != null) {
+                    MentionAutocompletePanel(
+                        members = uiState.mentionMembers,
+                        query = mentionQuery,
+                        onSelectMention = viewModel::selectMentionSuggestion,
+                        onSelectAll = viewModel::selectMentionAll,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            val botCommandQuery = uiState.activeBotCommandQuery
+            AnimatedVisibility(
+                visible = !recordingState.isRecording &&
+                    uiState.editingMessage == null &&
+                    botCommandQuery != null &&
+                    uiState.botCommands.isNotEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                if (botCommandQuery != null && uiState.botCommands.isNotEmpty()) {
+                    BotCommandsPanel(
+                        commands = uiState.botCommands,
+                        query = botCommandQuery,
+                        onSelectCommand = viewModel::selectBotCommandSuggestion,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
             ChatComposer(
                 text = uiState.composerText,
                 onTextChanged = viewModel::onComposerTextChanged,
-                onSendClick = viewModel::sendComposerMessage,
+                onSendClick = { viewModel.sendComposerMessage() },
+                showSendOptionsMenu = showSendOptionsMenu,
+                onOpenSendOptionsMenu = {
+                    if (uiState.editingMessage == null && uiState.composerText.isNotBlank() && !uiState.isSending) {
+                        showSendOptionsMenu = true
+                    }
+                },
+                onDismissSendOptionsMenu = { showSendOptionsMenu = false },
+                onSendSilent = {
+                    viewModel.sendComposerMessage(disableNotification = true)
+                },
+                onOpenScheduleDialog = {
+                    showScheduleDialog = true
+                },
                 replyTarget = uiState.replyTarget,
                 onCancelReply = viewModel::clearReply,
                 editingMessage = uiState.editingMessage,
@@ -1609,6 +1772,35 @@ fun ChatScreen(
             initialIndex = galleryIndex,
             mediaRepository = mediaRepository,
             onDismiss = viewModel::dismissMediaGallery,
+        )
+    }
+
+    // Sticker Pack Preview Bottom Sheet
+    activeStickerSetId?.let { setId ->
+        StickerPackBottomSheet(
+            setId = setId,
+            messageRepository = viewModel.messageRepository,
+            mediaRepository = mediaRepository,
+            onDismiss = { activeStickerSetId = null },
+            onStickerClick = if (canSend) {
+                { sticker ->
+                    viewModel.sendSticker(sticker)
+                    activeStickerSetId = null
+                }
+            } else {
+                null
+            },
+        )
+    }
+
+    // Schedule message dialog (from send button long-press menu)
+    if (showScheduleDialog) {
+        ScheduleSendDialog(
+            onDismiss = { showScheduleDialog = false },
+            onConfirmEpochSec = { epochSec ->
+                showScheduleDialog = false
+                viewModel.sendComposerMessage(scheduleDateEpochSec = epochSec)
+            },
         )
     }
 }
@@ -3726,32 +3918,146 @@ private fun DateHeaderPill(label: String) {
     }
 }
 
+@Composable
+private fun LinkPreviewCardWithMedia(
+    preview: LinkPreviewInfo,
+    mediaRepository: MediaRepository,
+    onOpenUrl: (String) -> Unit,
+) {
+    val thumb = preview.thumbnail
+    val observedThumb = thumb?.let { file ->
+        mediaRepository.observeFile(file.fileId).collectAsState(initial = file).value
+    }
+    LaunchedEffect(thumb?.fileId, observedThumb?.canBeDownloaded, observedThumb?.isDownloaded, observedThumb?.isDownloading) {
+        val state = observedThumb ?: return@LaunchedEffect
+        if (state.fileId > 0 && state.canBeDownloaded && !state.isDownloaded && !state.isDownloading) {
+            mediaRepository.downloadFile(state.fileId, priority = 10)
+        }
+    }
+    val resolvedPreview = if (observedThumb != null && observedThumb != thumb) {
+        preview.copy(thumbnail = observedThumb)
+    } else {
+        preview
+    }
+    NetzLinkPreviewCard(
+        preview = resolvedPreview,
+        onClick = onOpenUrl,
+    )
+}
+
+@Composable
+private fun AutoTranslateChatBanner(
+    isTranslating: Boolean,
+    isTranslated: Boolean,
+    onTranslate: () -> Unit,
+    onShowOriginal: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = NetzTheme.colors
+    Surface(
+        color = colors.surfaceElevated,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = null,
+                    tint = colors.neonMint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isTranslating) "Translating messages…" else if (isTranslated) "Chat translated" else "Translate this chat",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isTranslating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.neonMint,
+                    )
+                } else {
+                    TextButton(
+                        onClick = if (isTranslated) onShowOriginal else onTranslate,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = if (isTranslated) "Show Original" else "Translate",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.neonMint,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss translation bar",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBodyContent(
     messageId: Long,
+    chatId: Long,
     isOutgoing: Boolean,
     body: MessageBody,
     captionEntities: List<TextSpan>,
     mediaRepository: MediaRepository,
     onOpenGallery: (Long) -> Unit,
+    onOpenStickerPack: (Long) -> Unit,
     onOpenDocument: (localPath: String, mimeType: String) -> Unit,
     onMentionClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onVotePoll: (Long, List<Int>) -> Unit,
+    onRetractPollVote: (Long) -> Unit,
     onLongPress: () -> Unit,
     onDoubleTap: (() -> Unit)?,
 ) {
     val colors = NetzTheme.colors
     when (body) {
         is MessageBody.Text -> {
-            NetzRichText(
-                text = body.text,
-                spans = body.entities,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textPrimary,
-                onMentionClick = onMentionClick,
-                onHashtagClick = onHashtagClick,
-            )
+            val preview = body.linkPreview
+            Column {
+                NetzRichText(
+                    text = body.text,
+                    spans = body.entities,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.textPrimary,
+                    onMentionClick = onMentionClick,
+                    onHashtagClick = onHashtagClick,
+                )
+                if (preview != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinkPreviewCardWithMedia(
+                        preview = preview,
+                        mediaRepository = mediaRepository,
+                        onOpenUrl = onOpenUrl,
+                    )
+                }
+            }
         }
         is MessageBody.Photo -> {
             val useRichCaption = captionEntities.isNotEmpty() && body.photo.caption.isNotBlank()
@@ -3841,6 +4147,7 @@ private fun MessageBodyContent(
                     voice = if (useRichCaption) body.copy(caption = "") else body,
                     isOutgoing = isOutgoing,
                     mediaRepository = mediaRepository,
+                    chatId = chatId,
                 )
                 if (useRichCaption) {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -3856,24 +4163,20 @@ private fun MessageBodyContent(
             }
         }
         is MessageBody.Audio -> {
-            val title = body.title.ifBlank { "Audio track" }
-            val detail = listOfNotNull(
-                body.performer.takeIf { it.isNotBlank() },
-                formatDuration(body.durationSec).takeIf { it.isNotBlank() },
-            ).joinToString(" • ")
-            CompactMediaCard(
-                file = body.file,
+            AudioMessageContent(
+                audio = body,
+                messageId = messageId,
                 mediaRepository = mediaRepository,
-                icon = Icons.Rounded.MusicNote,
-                title = title,
-                detail = detail,
-                caption = "",
+                chatId = chatId,
             )
         }
         is MessageBody.Sticker -> {
             StickerMessageContent(
                 sticker = body,
                 mediaRepository = mediaRepository,
+                onOpenStickerPack = onOpenStickerPack,
+                onLongPress = onLongPress,
+                onDoubleTap = onDoubleTap,
             )
         }
         is MessageBody.Animation -> {
@@ -3901,9 +4204,9 @@ private fun MessageBodyContent(
         is MessageBody.Poll -> {
             NetzPollCard(
                 poll = body,
-                isOutgoing = false,
-                onVote = {},
-                onRetractVote = {},
+                isOutgoing = isOutgoing,
+                onVote = { optionIds -> onVotePoll(messageId, optionIds) },
+                onRetractVote = { onRetractPollVote(messageId) },
             )
         }
         is MessageBody.Contact -> {
@@ -4079,11 +4382,17 @@ private fun CompactMediaCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatComposer(
     text: String,
     onTextChanged: (String) -> Unit,
     onSendClick: () -> Unit,
+    showSendOptionsMenu: Boolean,
+    onOpenSendOptionsMenu: () -> Unit,
+    onDismissSendOptionsMenu: () -> Unit,
+    onSendSilent: () -> Unit,
+    onOpenScheduleDialog: () -> Unit,
     replyTarget: ChatMessage?,
     onCancelReply: () -> Unit,
     editingMessage: ChatMessage?,
@@ -4319,29 +4628,43 @@ private fun ChatComposer(
                             }
                         }
                     } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (canSend) colors.emerald else colors.surfaceHighlight,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canSend, onClick = onSendClick),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (isSending) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color(0xFF031A12),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = if (isEditing) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = if (isEditing) "Save" else "Send",
-                                        tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                        Box {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (canSend) colors.emerald else colors.surfaceHighlight,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        enabled = canSend,
+                                        onClick = onSendClick,
+                                        onLongClick = if (!isEditing) onOpenSendOptionsMenu else null,
+                                    ),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFF031A12),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isEditing) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = if (isEditing) "Save" else "Send (long press for options)",
+                                            tint = if (canSend) Color(0xFF031A12) else colors.textMuted,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
+                            }
+                            if (!isEditing) {
+                                SendOptionsMenuAndScheduleDialog(
+                                    expanded = showSendOptionsMenu,
+                                    onDismiss = onDismissSendOptionsMenu,
+                                    onSendSilent = onSendSilent,
+                                    onScheduleClick = onOpenScheduleDialog,
+                                )
                             }
                         }
                     }

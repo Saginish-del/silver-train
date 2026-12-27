@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -131,6 +132,7 @@ import com.netzgram.core.designsystem.NetzUnreadBadge
 import com.netzgram.core.model.ChatDensity
 import com.netzgram.core.model.ChatFilter
 import com.netzgram.core.model.ChatKind
+import com.netzgram.core.model.ChatMessage
 import com.netzgram.core.model.ChatSummary
 import com.netzgram.core.model.UserProfile
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -148,6 +150,7 @@ fun ChatsScreen(
     viewModel: ChatsViewModel,
     onOpenChat: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMessage: (Long, Long) -> Unit = { chatId, _ -> onOpenChat(chatId) },
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -155,6 +158,7 @@ fun ChatsScreen(
     val pullToRefreshState = rememberPullToRefreshState()
 
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
+    val latestOnOpenMessage by rememberUpdatedState(onOpenMessage)
     val latestLockedChatIds by rememberUpdatedState(uiState.lockedChatIds)
     val latestHasChatLockPin by rememberUpdatedState(uiState.hasChatLockPin)
 
@@ -165,6 +169,17 @@ fun ChatsScreen(
                 viewModel.requestPinForOpen(chat)
             } else {
                 latestOnOpenChat(chat.id)
+            }
+        }
+    }
+
+    val handleMessageClick = remember(viewModel) {
+        { message: ChatMessage ->
+            val isLocked = message.chatId in latestLockedChatIds
+            if (isLocked && latestHasChatLockPin) {
+                viewModel.requestPinForOpenMessage(message.chatId, message.id)
+            } else {
+                latestOnOpenMessage(message.chatId, message.id)
             }
         }
     }
@@ -186,7 +201,10 @@ fun ChatsScreen(
             searchQuery = uiState.searchQuery,
             currentUser = uiState.currentUser,
             currentUserAvatarPath = uiState.currentUserAvatarPath,
+            showGhostButton = uiState.ghostModeFeatures.isNotEmpty(),
+            activeGhostShieldsCount = uiState.activeGhostShieldsCount,
             onExitArchive = { viewModel.setArchiveView(false) },
+            onGhostClick = viewModel::openGhostModeSheet,
             onSearchClick = { viewModel.onSearchActiveChange(true) },
             onSearchCancel = { viewModel.onSearchActiveChange(false) },
             onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -215,16 +233,18 @@ fun ChatsScreen(
         if (uiState.isSearchActive) {
             SearchResultsContent(
                 query = uiState.searchQuery,
-                localResults = uiState.localSearchResults,
-                globalResults = uiState.globalSearchResults,
-                isSearching = uiState.isSearching,
-                searchError = uiState.searchError,
+                uiState = uiState,
+                onRecentQueryClick = viewModel::onSearchQueryChange,
+                onClearRecent = viewModel::clearRecentSearches,
                 onRetrySearch = viewModel::retrySearch,
-                onChatClick = handleChatClick,
-                onChatLongClick = viewModel::openChatPreview,
-                onTogglePin = viewModel::togglePinChat,
-                onToggleMute = viewModel::toggleMuteChat,
-                onChatVisible = viewModel::onChatVisible,
+                onChatClick = { chat ->
+                    viewModel.recordRecentSearch(uiState.searchQuery)
+                    handleChatClick(chat)
+                },
+                onMessageClick = { message ->
+                    viewModel.recordRecentSearch(uiState.searchQuery)
+                    handleMessageClick(message)
+                },
             )
         } else {
             PullToRefreshBox(
@@ -336,9 +356,22 @@ fun ChatsScreen(
             onSubmitPin = { enteredPin ->
                 val unlockedChatId = viewModel.submitChatLockPin(enteredPin)
                 if (unlockedChatId != null) {
-                    latestOnOpenChat(unlockedChatId)
+                    val targetMessageId = (pendingAction as? PinGateAction.OpenChat)?.targetMessageId
+                    if (targetMessageId != null && targetMessageId != 0L) {
+                        latestOnOpenMessage(unlockedChatId, targetMessageId)
+                    } else {
+                        latestOnOpenChat(unlockedChatId)
+                    }
                 }
             },
+        )
+    }
+
+    if (uiState.isGhostModeSheetVisible && uiState.ghostModeFeatures.isNotEmpty()) {
+        GhostModeBottomSheet(
+            features = uiState.ghostModeFeatures,
+            onToggleFeature = viewModel::toggleGhostFeature,
+            onDismiss = viewModel::dismissGhostModeSheet,
         )
     }
 }
@@ -409,7 +442,10 @@ private fun ChatsTopBar(
     searchQuery: String,
     currentUser: UserProfile?,
     currentUserAvatarPath: String?,
+    showGhostButton: Boolean,
+    activeGhostShieldsCount: Int,
     onExitArchive: () -> Unit,
+    onGhostClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSearchCancel: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -607,6 +643,54 @@ private fun ChatsTopBar(
                             ),
                             modifier = Modifier.weight(1f),
                         )
+                        if (showGhostButton) {
+                            val isGhostActive = activeGhostShieldsCount > 0
+                            Box {
+                                IconButton(
+                                    onClick = onGhostClick,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isGhostActive) colors.emeraldSubtle else colors.surfaceElevated,
+                                        )
+                                        .then(
+                                            if (isGhostActive) {
+                                                Modifier.border(
+                                                    width = 1.dp,
+                                                    color = colors.emerald.copy(alpha = 0.55f),
+                                                    shape = CircleShape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = if (isGhostActive) {
+                                            "Ghost Mode ($activeGhostShieldsCount active)"
+                                        } else {
+                                            "Ghost Mode"
+                                        },
+                                        tint = if (isGhostActive) colors.neonMint else colors.textSecondary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (isGhostActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.neonMint)
+                                            .border(1.dp, colors.obsidianBg, CircleShape),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
@@ -918,22 +1002,21 @@ private fun ChatsListContent(
 @Composable
 private fun SearchResultsContent(
     query: String,
-    localResults: List<ChatRowUiModel>,
-    globalResults: List<ChatRowUiModel>,
-    isSearching: Boolean,
-    searchError: String?,
+    uiState: ChatsUiState,
+    onRecentQueryClick: (String) -> Unit,
+    onClearRecent: () -> Unit,
     onRetrySearch: () -> Unit,
     onChatClick: (ChatSummary) -> Unit,
-    onChatLongClick: (ChatSummary) -> Unit,
-    onTogglePin: (ChatSummary) -> Unit,
-    onToggleMute: (ChatSummary) -> Unit,
-    onChatVisible: (ChatSummary) -> Unit,
+    onMessageClick: (ChatMessage) -> Unit,
 ) {
     val colors = NetzTheme.colors
     val trimmedQuery = query.trim()
+    val hasResults = uiState.localSearchResults.isNotEmpty() ||
+        uiState.globalSearchResults.isNotEmpty() ||
+        uiState.messageSearchResults.isNotEmpty()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (isSearching) {
+        if (uiState.isSearching) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -943,16 +1026,16 @@ private fun SearchResultsContent(
             )
         }
 
-        if (!searchError.isNullOrBlank()) {
+        if (!uiState.searchError.isNullOrBlank()) {
             NetzErrorBanner(
-                message = searchError,
+                message = uiState.searchError,
                 onRetry = onRetrySearch,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 
         when {
-            trimmedQuery.isEmpty() -> {
+            trimmedQuery.isEmpty() && uiState.recentSearchQueries.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -960,12 +1043,16 @@ private fun SearchResultsContent(
                     NetzEmptyState(
                         icon = Icons.Rounded.Search,
                         title = "Search Netzgram",
-                        subtitle = "Find chats, groups, channels, and public usernames instantly.",
+                        subtitle = "Find chats, groups, channels, public @usernames, and messages instantly.",
                     )
                 }
             }
 
-            localResults.isEmpty() && globalResults.isEmpty() && !isSearching -> {
+            !hasResults && trimmedQuery.isNotEmpty() && uiState.isSearching -> {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+
+            !hasResults && trimmedQuery.isNotEmpty() && !uiState.isSearching -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -973,93 +1060,24 @@ private fun SearchResultsContent(
                     NetzEmptyState(
                         icon = Icons.Rounded.SearchOff,
                         title = "No results for \"$trimmedQuery\"",
-                        subtitle = "Check the spelling or try searching by username.",
+                        subtitle = "Check the spelling or try searching by username or message text.",
                     )
                 }
             }
 
             else -> {
-                LazyColumn(
+                GlobalSearchResultsSection(
+                    result = uiState.globalSearchResult,
+                    recentQueries = if (trimmedQuery.isEmpty()) uiState.recentSearchQueries else emptyList(),
+                    onRecentQueryClick = onRecentQueryClick,
+                    onClearRecent = onClearRecent,
+                    onChatClick = onChatClick,
+                    onMessageClick = onMessageClick,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    if (localResults.isNotEmpty()) {
-                        item(
-                            key = "header_local",
-                            contentType = "section_header",
-                        ) {
-                            SearchSectionHeader(title = "Local chats")
-                        }
-                        items(
-                            items = localResults,
-                            key = { "local_${it.chat.id}" },
-                            contentType = { "chat_row" },
-                        ) { row ->
-                            LaunchedEffect(row.chat.id, row.chat.avatar?.fileId) {
-                                onChatVisible(row.chat)
-                            }
-                            SwipeableChatRowItem(
-                                item = row,
-                                onClick = onChatClick,
-                                onLongClick = onChatLongClick,
-                                onTogglePin = onTogglePin,
-                                onToggleMute = onToggleMute,
-                            )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                thickness = 0.5.dp,
-                                color = colors.border.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
-
-                    if (globalResults.isNotEmpty()) {
-                        item(
-                            key = "header_global",
-                            contentType = "section_header",
-                        ) {
-                            SearchSectionHeader(title = "Global search")
-                        }
-                        items(
-                            items = globalResults,
-                            key = { "global_${it.chat.id}" },
-                            contentType = { "chat_row_global" },
-                        ) { row ->
-                            LaunchedEffect(row.chat.id, row.chat.avatar?.fileId) {
-                                onChatVisible(row.chat)
-                            }
-                            ChatRowItem(
-                                item = row,
-                                onClick = onChatClick,
-                                onLongClick = onChatLongClick,
-                            )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                thickness = 0.5.dp,
-                                color = colors.border.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
-                }
+                )
             }
         }
     }
-}
-
-@Composable
-private fun SearchSectionHeader(title: String) {
-    val colors = NetzTheme.colors
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Bold,
-            color = colors.emerald,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

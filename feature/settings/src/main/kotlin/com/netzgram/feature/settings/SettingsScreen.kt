@@ -118,6 +118,7 @@ import com.netzgram.core.model.NetzCoreFeatureState
 import com.netzgram.core.model.UserPresence
 import com.netzgram.core.model.UserProfile
 import com.netzgram.core.model.VideoNoteQuality
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -127,11 +128,14 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onOpenVault: () -> Unit = {},
+    onOpenAppearance: () -> Unit = {},
+    onOpenStorage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = NetzTheme.colors
     val context = LocalContext.current
+    val coilCacheDir = remember(context) { File(context.cacheDir, "coil_image_cache") }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -261,6 +265,7 @@ fun SettingsScreen(
                         onDensitySelected = viewModel::updateDensity,
                         onBubbleRadiusChanged = viewModel::updateBubbleCornerRadius,
                         onFontScaleChanged = viewModel::updateFontScale,
+                        onOpenAppearance = onOpenAppearance,
                     )
                 }
 
@@ -272,6 +277,7 @@ fun SettingsScreen(
                         onAutoCacheClearSelected = viewModel::updateAutoCacheClear,
                         onRefresh = { viewModel.refreshCacheStats() },
                         onClearClick = { viewModel.requestClearCache() },
+                        onOpenStorage = onOpenStorage,
                     )
                 }
 
@@ -315,7 +321,7 @@ fun SettingsScreen(
         ConfirmClearCacheDialog(
             stats = uiState.cacheStats,
             onDismiss = { viewModel.dismissClearCacheDialog() },
-            onConfirm = { viewModel.confirmClearCache() },
+            onConfirm = { viewModel.confirmClearCache(coilCacheDir) },
         )
     }
 
@@ -1160,6 +1166,7 @@ private fun AppearanceStudioSection(
     onDensitySelected: (ChatDensity) -> Unit,
     onBubbleRadiusChanged: (Int) -> Unit,
     onFontScaleChanged: (Float) -> Unit,
+    onOpenAppearance: () -> Unit,
 ) {
     val colors = NetzTheme.colors
     var sliderRadius by remember(appearance.bubbleCornerRadiusDp) {
@@ -1352,6 +1359,13 @@ private fun AppearanceStudioSection(
                 inactiveTrackColor = colors.surfaceHighlight,
             ),
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        NetzOutlinedButton(
+            text = "Open Full Appearance Studio",
+            onClick = onOpenAppearance,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1432,6 +1446,7 @@ private fun StorageCacheSection(
     onAutoCacheClearSelected: (AutoCacheClearInterval) -> Unit,
     onRefresh: () -> Unit,
     onClearClick: () -> Unit,
+    onOpenStorage: () -> Unit,
 ) {
     val colors = NetzTheme.colors
     NetzSectionCard(
@@ -1564,6 +1579,13 @@ private fun StorageCacheSection(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        NetzOutlinedButton(
+            text = "Storage Breakdown & Details",
+            onClick = onOpenStorage,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

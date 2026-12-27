@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,14 +46,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.netzgram.core.designsystem.NetzErrorBanner
 import com.netzgram.core.designsystem.NetzTheme
 import com.netzgram.core.model.AppearanceSettings
 import com.netzgram.core.model.AutoCacheClearInterval
@@ -94,6 +104,25 @@ fun AppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
+    var sliderRadius by remember(appearance.bubbleCornerRadiusDp) {
+        mutableFloatStateOf(appearance.bubbleCornerRadiusDp.toFloat())
+    }
+    var sliderFontScale by remember(appearance.fontScale) {
+        mutableFloatStateOf(appearance.fontScale)
+    }
+    var sliderStickerSize by remember(appearance.stickerSizeDp) {
+        mutableFloatStateOf(appearance.stickerSizeDp.toFloat())
+    }
+    val previewAppearance = remember(appearance, sliderRadius, sliderFontScale, sliderStickerSize) {
+        appearance.copy(
+            bubbleCornerRadiusDp = sliderRadius.roundToInt()
+                .coerceIn(SettingsViewModel.MIN_BUBBLE_RADIUS_DP, SettingsViewModel.MAX_BUBBLE_RADIUS_DP),
+            fontScale = sliderFontScale
+                .coerceIn(SettingsViewModel.MIN_FONT_SCALE, SettingsViewModel.MAX_FONT_SCALE),
+            stickerSizeDp = sliderStickerSize.roundToInt()
+                .coerceIn(SettingsViewModel.MIN_STICKER_SIZE_DP, SettingsViewModel.MAX_STICKER_SIZE_DP),
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -127,15 +156,14 @@ fun AppearanceScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "preview") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppearanceSectionHeader(text = "Live Preview")
-                    MessageBubblePreviewCard(appearance = appearance)
+                    MessageBubblePreviewCard(appearance = previewAppearance)
                 }
             }
 
@@ -187,11 +215,14 @@ fun AppearanceScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             AppearanceSliderRow(
                                 label = "Bubble Corner Radius",
-                                valueText = "${appearance.bubbleCornerRadiusDp} dp",
-                                value = appearance.bubbleCornerRadiusDp.toFloat(),
+                                valueText = "${sliderRadius.roundToInt()} dp",
+                                value = sliderRadius,
                                 valueRange = SettingsViewModel.MIN_BUBBLE_RADIUS_DP.toFloat()..SettingsViewModel.MAX_BUBBLE_RADIUS_DP.toFloat(),
                                 steps = SettingsViewModel.MAX_BUBBLE_RADIUS_DP - SettingsViewModel.MIN_BUBBLE_RADIUS_DP - 1,
-                                onValueChange = { onUpdateBubbleCornerRadius(it.roundToInt()) },
+                                onValueChange = { sliderRadius = it },
+                                onValueChangeFinished = {
+                                    onUpdateBubbleCornerRadius(sliderRadius.roundToInt())
+                                },
                             )
 
                             HorizontalDivider(
@@ -201,13 +232,15 @@ fun AppearanceScreen(
 
                             AppearanceSliderRow(
                                 label = "Font Scale",
-                                valueText = "${(appearance.fontScale * 100f).roundToInt()}%",
-                                value = appearance.fontScale,
+                                valueText = "${(sliderFontScale * 100f).roundToInt()}%",
+                                value = sliderFontScale,
                                 valueRange = SettingsViewModel.MIN_FONT_SCALE..SettingsViewModel.MAX_FONT_SCALE,
                                 steps = 7,
-                                onValueChange = {
-                                    val stepped = ((it * 20f).roundToInt() / 20f)
+                                onValueChange = { sliderFontScale = it },
+                                onValueChangeFinished = {
+                                    val stepped = ((sliderFontScale * 20f).roundToInt() / 20f)
                                         .coerceIn(SettingsViewModel.MIN_FONT_SCALE, SettingsViewModel.MAX_FONT_SCALE)
+                                    sliderFontScale = stepped
                                     onUpdateFontScale(stepped)
                                 },
                             )
@@ -219,13 +252,15 @@ fun AppearanceScreen(
 
                             AppearanceSliderRow(
                                 label = "Sticker Size",
-                                valueText = "${appearance.stickerSizeDp} dp",
-                                value = appearance.stickerSizeDp.toFloat(),
+                                valueText = "${sliderStickerSize.roundToInt()} dp",
+                                value = sliderStickerSize,
                                 valueRange = SettingsViewModel.MIN_STICKER_SIZE_DP.toFloat()..SettingsViewModel.MAX_STICKER_SIZE_DP.toFloat(),
                                 steps = ((SettingsViewModel.MAX_STICKER_SIZE_DP - SettingsViewModel.MIN_STICKER_SIZE_DP) / 10) - 1,
-                                onValueChange = {
-                                    val snapped = ((it / 10f).roundToInt() * 10)
+                                onValueChange = { sliderStickerSize = it },
+                                onValueChangeFinished = {
+                                    val snapped = ((sliderStickerSize / 10f).roundToInt() * 10)
                                         .coerceIn(SettingsViewModel.MIN_STICKER_SIZE_DP, SettingsViewModel.MAX_STICKER_SIZE_DP)
+                                    sliderStickerSize = snapped.toFloat()
                                     onUpdateStickerSize(snapped)
                                 },
                             )
@@ -681,6 +716,7 @@ private fun AppearanceSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors = NetzTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -705,6 +741,7 @@ private fun AppearanceSliderRow(
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             steps = steps.coerceAtLeast(0),
             colors = SliderDefaults.colors(
@@ -775,16 +812,44 @@ fun StorageScreen(
     onRefresh: () -> Unit,
     onClearCache: () -> Unit,
     onUpdateAutoCacheClear: (AutoCacheClearInterval) -> Unit,
+    errorMessage: String? = null,
+    snackbarMessage: String? = null,
+    onDismissError: () -> Unit = {},
+    onConsumeSnackbar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = NetzTheme.colors
-    val normalizedCategories = buildNormalizedStorageCategories(storageStats.categories)
-    val maxCategoryBytes = (normalizedCategories.maxOfOrNull { it.sizeBytes } ?: 0L).coerceAtLeast(1L)
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showConfirmClearDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(snackbarMessage) {
+        val msg = snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        onConsumeSnackbar()
+    }
+
+    val normalizedCategories = remember(storageStats.categories) {
+        buildNormalizedStorageCategories(storageStats.categories)
+    }
+    val maxCategoryBytes = remember(normalizedCategories) {
+        (normalizedCategories.maxOfOrNull { it.sizeBytes } ?: 0L).coerceAtLeast(1L)
+    }
     val totalWithCoilBytes = storageStats.totalSizeBytes + storageStats.coilCacheBytes
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.obsidianBg,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.textPrimary,
+                    actionColor = colors.neonMint,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -836,18 +901,27 @@ fun StorageScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!errorMessage.isNullOrBlank()) {
+                item(key = "storage_error") {
+                    NetzErrorBanner(
+                        message = errorMessage,
+                        onRetry = onRefresh,
+                        onDismiss = onDismissError,
+                    )
+                }
+            }
+
             item(key = "summary") {
                 StorageSummaryCard(
                     totalBytes = totalWithCoilBytes,
                     totalFileCount = storageStats.totalFileCount,
                     cacheStats = cacheStats,
                     isClearing = isClearing,
-                    onClearCache = onClearCache,
+                    onClearCache = { showConfirmClearDialog = true },
                 )
             }
 
@@ -966,6 +1040,47 @@ fun StorageScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showConfirmClearDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isClearing) showConfirmClearDialog = false },
+            containerColor = colors.surfaceElevated,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "Clear Local Cache?",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes ${formatStorageBytes(totalWithCoilBytes)} of cached media, avatars, and local database cache. Your cloud messages and Vault remain safe.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmClearDialog = false
+                        onClearCache()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emerald,
+                        contentColor = Color(0xFF031A12),
+                    ),
+                ) {
+                    Text("Clear Cache")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            },
+        )
     }
 }
 

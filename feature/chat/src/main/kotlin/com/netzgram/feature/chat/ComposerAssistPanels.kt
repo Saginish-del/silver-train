@@ -79,10 +79,11 @@ fun MentionAutocompletePanel(
         normalizedQuery.isEmpty() || "all".startsWith(normalizedQuery)
     }
     val filteredMembers = remember(members, normalizedQuery) {
+        val uniqueMembers = members.distinctBy { it.userId }
         if (normalizedQuery.isEmpty()) {
-            members
+            uniqueMembers
         } else {
-            members.filter { member ->
+            uniqueMembers.filter { member ->
                 member.displayName.lowercase(Locale.getDefault()).contains(normalizedQuery) ||
                     (member.username?.lowercase(Locale.getDefault())?.contains(normalizedQuery) == true)
             }
@@ -268,10 +269,11 @@ fun BotCommandsPanel(
     val colors = NetzTheme.colors
     val normalizedQuery = remember(query) { query.trim().removePrefix("/").lowercase(Locale.getDefault()) }
     val filteredCommands = remember(commands, normalizedQuery) {
+        val uniqueCommands = commands.distinctBy { it.command.removePrefix("/").lowercase(Locale.getDefault()) }
         if (normalizedQuery.isEmpty()) {
-            commands
+            uniqueCommands
         } else {
-            commands.filter { cmd ->
+            uniqueCommands.filter { cmd ->
                 cmd.command.removePrefix("/").lowercase(Locale.getDefault()).contains(normalizedQuery) ||
                     cmd.description.lowercase(Locale.getDefault()).contains(normalizedQuery)
             }
@@ -295,7 +297,7 @@ fun BotCommandsPanel(
         ) {
             items(
                 items = filteredCommands,
-                key = { it.command },
+                key = { it.command.removePrefix("/").lowercase(Locale.getDefault()) },
             ) { item ->
                 val formattedCommand = remember(item.command) {
                     if (item.command.startsWith("/")) item.command else "/${item.command}"
@@ -585,6 +587,14 @@ fun ScheduleSendDialog(
     onConfirmEpochSec: (Int) -> Unit,
 ) {
     val colors = NetzTheme.colors
+    val baseDayCalendar = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
     val initialCalendar = remember {
         Calendar.getInstance().apply {
             add(Calendar.HOUR_OF_DAY, 1)
@@ -592,13 +602,18 @@ fun ScheduleSendDialog(
             set(Calendar.MILLISECOND, 0)
         }
     }
-    var selectedDayOffset by remember { mutableIntStateOf(0) }
+    val initialDayOffset = remember(baseDayCalendar, initialCalendar) {
+        val rolledOverDay = initialCalendar.get(Calendar.YEAR) != baseDayCalendar.get(Calendar.YEAR) ||
+            initialCalendar.get(Calendar.DAY_OF_YEAR) != baseDayCalendar.get(Calendar.DAY_OF_YEAR)
+        if (rolledOverDay) 1 else 0
+    }
+    var selectedDayOffset by remember { mutableIntStateOf(initialDayOffset) }
     var selectedHour by remember { mutableIntStateOf(initialCalendar.get(Calendar.HOUR_OF_DAY)) }
     var selectedMinute by remember { mutableIntStateOf(initialCalendar.get(Calendar.MINUTE)) }
 
     val dateFormatter = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
-    val targetCalendar = remember(selectedDayOffset, selectedHour, selectedMinute) {
-        Calendar.getInstance().apply {
+    val targetCalendar = remember(baseDayCalendar, selectedDayOffset, selectedHour, selectedMinute) {
+        (baseDayCalendar.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, selectedDayOffset)
             set(Calendar.HOUR_OF_DAY, selectedHour)
             set(Calendar.MINUTE, selectedMinute)

@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -265,10 +265,10 @@ fun StickerPackBottomSheet(
                                 .fillMaxWidth()
                                 .heightIn(min = 160.dp, max = 380.dp),
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = detail.stickers,
-                                key = { "${detail.id}_${it.file.fileId}" },
-                            ) { sticker ->
+                                key = { index, sticker -> "${detail.id}_${index}_${sticker.file.fileId}" },
+                            ) { _, sticker ->
                                 StickerPackGridItem(
                                     item = sticker,
                                     mediaRepository = mediaRepository,
@@ -308,19 +308,25 @@ fun StickerPackBottomSheet(
                                 scope.launch {
                                     when (val result = messageRepository.changeStickerSetInstalled(detail.id, targetInstalled)) {
                                         is AppResult.Success -> {
-                                            packDetail = detail.copy(isInstalled = targetInstalled)
+                                            if (packDetail?.id == detail.id) {
+                                                packDetail = packDetail?.copy(isInstalled = targetInstalled)
+                                            }
                                         }
                                         is AppResult.Error -> {
-                                            actionError = result.message.ifBlank {
-                                                if (targetInstalled) {
-                                                    "Failed to add sticker set"
-                                                } else {
-                                                    "Failed to remove sticker set"
+                                            if (packDetail?.id == detail.id) {
+                                                actionError = result.message.ifBlank {
+                                                    if (targetInstalled) {
+                                                        "Failed to add sticker set"
+                                                    } else {
+                                                        "Failed to remove sticker set"
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                    isUpdatingInstall = false
+                                    if (packDetail?.id == detail.id) {
+                                        isUpdatingInstall = false
+                                    }
                                 }
                             }
                         }
